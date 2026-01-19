@@ -14,7 +14,7 @@ struct SupportSettingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 permissionsSection
                 updatesSection
-                acknowledgmentsSection
+//                acknowledgmentsSection
             }
         }
     }
