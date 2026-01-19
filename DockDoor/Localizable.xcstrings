@@ -37362,6 +37362,7 @@
       }
     },
     "Discuss features and get help from the community" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -41357,9 +41358,6 @@
           }
         }
       }
-    },
-    "DockDoor is open source on GitHub" : {
-
     },
     "DockDoor needs access to your calendars to show events. Please enable Calendar access in System Settings > Privacy & Security > Calendars." : {
       "localizations" : {
@@ -57176,9 +57174,6 @@
         }
       }
     },
-    "Help keep the project going with a small donation" : {
-
-    },
     "Help make DockDoor available in your language" : {
       "localizations" : {
         "af" : {
@@ -57368,9 +57363,6 @@
           }
         }
       }
-    },
-    "Help us improve by reporting issues" : {
-
     },
     "Help us improve DockDoor by reporting any issues you encounter." : {
       "localizations" : {
@@ -65190,6 +65182,7 @@
       }
     },
     "Join our Discord" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -133401,9 +133394,6 @@
           }
         }
       }
-    },
-    "View Source Code" : {
-
     },
     "Visibility" : {
       "localizations" : {
