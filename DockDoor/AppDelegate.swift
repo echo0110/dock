@@ -22,6 +22,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var cinematicOverlay: CinematicOverlay?
     private var onboardingWindow: NSWindow?
     private var settingsManager: SettingsManager?
+    private let storeManager = StoreManager.shared
 
     override init() {
         let state = UpdaterState()
@@ -40,6 +41,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         // Set global AX timeout to prevent hangs from unresponsive apps
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
+
+        storeManager.start()
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self,

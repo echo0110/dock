@@ -6689,6 +6689,12 @@
         }
       }
     },
+    "7-day free trial, then subscription (monthly/yearly)" : {
+
+    },
+    "7-day free trial, then subscription. Or unlock forever with Lifetime." : {
+
+    },
     "10 FPS" : {
       "localizations" : {
         "af" : {
@@ -23641,6 +23647,9 @@
           }
         }
       }
+    },
+    "Change, cancel, or view your renewal date" : {
+
     },
     "Change…" : {
       "localizations" : {
@@ -41928,6 +41937,9 @@
           }
         }
       }
+    },
+    "DockDoor Pro" : {
+
     },
     "Done" : {
       "localizations" : {
@@ -68800,6 +68812,9 @@
         }
       }
     },
+    "Loading plans?" : {
+
+    },
     "Loading preview..." : {
       "localizations" : {
         "af" : {
@@ -69749,6 +69764,15 @@
           }
         }
       }
+    },
+    "Manage" : {
+
+    },
+    "Manage DockDoor Pro" : {
+
+    },
+    "Manage Subscription" : {
+
     },
     "Max Columns (Left/Right Dock)" : {
       "localizations" : {
@@ -87085,6 +87109,9 @@
         }
       }
     },
+    "Plans" : {
+
+    },
     "Please Quit the App to Apply Changes! :)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -99852,6 +99879,9 @@
           }
         }
       }
+    },
+    "Restore Purchases" : {
+
     },
     "Retina (1280px)" : {
       "localizations" : {
@@ -117187,6 +117217,9 @@
         }
       }
     },
+    "Start" : {
+
+    },
     "Start on second window in Switcher" : {
       "localizations" : {
         "af" : {
@@ -117949,6 +117982,9 @@
           }
         }
       }
+    },
+    "Status" : {
+
     },
     "Stream Keep-Alive Duration" : {
       "localizations" : {
@@ -130721,6 +130757,12 @@
         }
       }
     },
+    "Upgrade" : {
+
+    },
+    "Upgrade to DockDoor Pro" : {
+
+    },
     "Use classic window ordering" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -131102,6 +131144,9 @@
           }
         }
       }
+    },
+    "Use if you already purchased on this Apple ID" : {
+
     },
     "Use Liquid Glass (macOS 26+)" : {
       "localizations" : {
@@ -133394,6 +133439,9 @@
           }
         }
       }
+    },
+    "View Plans" : {
+
     },
     "Visibility" : {
       "localizations" : {
