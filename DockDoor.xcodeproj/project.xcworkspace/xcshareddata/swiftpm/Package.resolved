@@ -1,5 +1,5 @@
 {
-  "originHash" : "1aa9fb48d4e0797930115961711b1ca1ddd436584bad9f72d944d4e056bc886f",
+  "originHash" : "0f700cf78f09ceec2c41a1f300d1ccdb1ed7b372e5ea628a6d58b35e75282c6e",
   "pins" : [
     {
       "identity" : "confettiswiftui",
@@ -53,15 +53,6 @@
       "state" : {
         "revision" : "77ac160533ce312f92b566754731e07b20315a41",
         "version" : "1.0.1"
-      }
-    },
-    {
-      "identity" : "sparkle",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/sparkle-project/Sparkle",
-      "state" : {
-        "revision" : "5581748cef2bae787496fe6d61139aebe0a451f6",
-        "version" : "2.8.1"
       }
     },
     {
