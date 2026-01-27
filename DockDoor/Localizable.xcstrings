@@ -49367,6 +49367,7 @@
       }
     },
     "Failed to download v%@: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -123521,6 +123522,9 @@
         }
       }
     },
+    "This build is distributed via the Mac App Store. Updates are handled by the App Store." : {
+
+    },
     "This display is currently disconnected." : {
       "localizations" : {
         "af" : {
@@ -129426,6 +129430,7 @@
       }
     },
     "Update aborted: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -130377,6 +130382,7 @@
       }
     },
     "Updater not configured." : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {

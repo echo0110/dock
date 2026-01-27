@@ -1,7 +1,6 @@
 import ApplicationServices
 import Cocoa
 import Defaults
-import Sparkle
 import SwiftUI
 
 class AppDelegate: NSObject, NSApplicationDelegate {
@@ -12,12 +11,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var keybindHelper: KeybindHelper?
     private var activeAppIndicator: ActiveAppIndicatorCoordinator?
     private var statusBarItem: NSStatusItem?
-    private var updaterController: SPUStandardUpdaterController
     @ObservedObject var updaterState: UpdaterState
-
-    var updater: SPUUpdater {
-        updaterController.updater
-    }
 
     private var cinematicOverlay: CinematicOverlay?
     private var onboardingWindow: NSWindow?
@@ -27,11 +21,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     override init() {
         let state = UpdaterState()
         updaterState = state
-
-        let anUpdaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: state, userDriverDelegate: nil)
-        updaterController = anUpdaterController
-
-        state.updater = anUpdaterController.updater
 
         super.init()
 
@@ -81,11 +70,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
             if Defaults[.showActiveAppIndicator] {
                 activeAppIndicator = ActiveAppIndicatorCoordinator()
-            }
-
-            if updater.automaticallyChecksForUpdates {
-                print("AppDelegate: Automatic updates enabled, checking in background.")
-                updater.checkForUpdatesInBackground()
             }
         }
 

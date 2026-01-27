@@ -1,5 +1,4 @@
 import Defaults
-import Sparkle
 import SwiftUI
 
 enum ArrowDirection {
