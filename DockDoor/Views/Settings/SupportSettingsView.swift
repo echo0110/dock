@@ -1,9 +1,14 @@
+import AppKit
 import Defaults
+import Foundation
+import StoreKit
 import SwiftUI
 
 struct SupportSettingsView: View {
     @ObservedObject var updaterState: UpdaterState
     @StateObject private var permissionsChecker = PermissionsChecker()
+    @EnvironmentObject private var storeManager: StoreManager
+    @State private var showProUpgrade: Bool = false
 
     init(updaterState: UpdaterState) {
         self.updaterState = updaterState
@@ -12,10 +17,81 @@ struct SupportSettingsView: View {
     var body: some View {
         BaseSettingsView {
             VStack(alignment: .leading, spacing: 20) {
+                proSection
                 permissionsSection
                 updatesSection
 //                acknowledgmentsSection
             }
+        }
+        .sheet(isPresented: $showProUpgrade) {
+            ProUpgradeView()
+        }
+        .task { storeManager.start() }
+    }
+
+    private var proSection: some View {
+        SettingsGroup(header: "DockDoor Pro", compact: true) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    SettingsIcon(systemName: "sparkles", color: .purple)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Status")
+                            .font(.body)
+                        Text(statusText)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    Button(storeManager.isPro ? "Manage" : "Upgrade") {
+                        if storeManager.isPro {
+                            if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        } else {
+                            showProUpgrade = true
+                        }
+                    }
+                    .buttonStyle(AccentButtonStyle(small: true))
+                }
+
+                HStack(spacing: 10) {
+                    Button("Restore Purchases") {
+                        Task { await storeManager.restorePurchases() }
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button("View Plans") {
+                        showProUpgrade = true
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let message = storeManager.lastErrorMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+    }
+
+    private var statusText: String {
+        switch storeManager.proState {
+        case .none:
+            "Not active. Start a 7-day free trial, then subscribe (monthly/yearly) or unlock Lifetime."
+        case let .subscription(expiresAt):
+            if let expiresAt {
+                "Active until \(expiresAt.formatted(date: .abbreviated, time: .shortened))."
+            } else {
+                "Active subscription."
+            }
+        case .lifetime:
+            "Lifetime unlocked."
         }
     }
 
@@ -358,5 +434,321 @@ private struct TranslatorRow: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+enum StoreProductIDs {
+    static let proMonthly = "com.ethanbills.DockDoor.pro.monthly"
+    static let proYearly = "com.ethanbills.DockDoor.pro.yearly"
+    static let proLifetime = "com.ethanbills.DockDoor.pro.lifetime"
+
+    static let all: [String] = [
+        proMonthly,
+        proYearly,
+        proLifetime,
+    ]
+}
+
+@MainActor
+final class StoreManager: ObservableObject {
+    static let shared = StoreManager()
+
+    enum ProState: Equatable {
+        case none
+        case subscription(expiresAt: Date?)
+        case lifetime
+    }
+
+    @Published private(set) var products: [Product] = []
+    @Published private(set) var proState: ProState = .none
+    @Published private(set) var isLoadingProducts: Bool = false
+    @Published private(set) var lastErrorMessage: String?
+
+    private var updatesTask: Task<Void, Never>?
+
+    var isPro: Bool {
+        switch proState {
+        case .none:
+            false
+        case .subscription, .lifetime:
+            true
+        }
+    }
+
+    func start() {
+        guard updatesTask == nil else { return }
+
+        updatesTask = Task { [weak self] in
+            guard let self else { return }
+            await listenForTransactions()
+        }
+
+        Task { [weak self] in
+            guard let self else { return }
+            await refresh()
+        }
+    }
+
+    func refresh() async {
+        await loadProducts()
+        await refreshEntitlements()
+    }
+
+    func loadProducts() async {
+        isLoadingProducts = true
+        defer { isLoadingProducts = false }
+
+        do {
+            products = try await Product.products(for: StoreProductIDs.all)
+            products.sort { lhs, rhs in
+                StoreProductIDs.all.firstIndex(of: lhs.id) ?? 999 < (StoreProductIDs.all.firstIndex(of: rhs.id) ?? 999)
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func purchase(_ product: Product) async {
+        do {
+            let result = try await product.purchase()
+            switch result {
+            case let .success(verificationResult):
+                let transaction = try checkVerified(verificationResult)
+                await transaction.finish()
+                await refreshEntitlements()
+            case .userCancelled, .pending:
+                break
+            @unknown default:
+                break
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func restorePurchases() async {
+        do {
+            try await AppStore.sync()
+            await refreshEntitlements()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    func refreshEntitlements() async {
+        var hasLifetime = false
+        var latestExpiration: Date?
+
+        for await result in Transaction.currentEntitlements {
+            guard let transaction = try? checkVerified(result) else { continue }
+            guard transaction.revocationDate == nil else { continue }
+
+            switch transaction.productID {
+            case StoreProductIDs.proLifetime:
+                hasLifetime = true
+            case StoreProductIDs.proMonthly, StoreProductIDs.proYearly:
+                if let expiration = transaction.expirationDate {
+                    if latestExpiration == nil || expiration > latestExpiration! {
+                        latestExpiration = expiration
+                    }
+                } else {
+                    latestExpiration = nil
+                }
+            default:
+                break
+            }
+        }
+
+        if hasLifetime {
+            proState = .lifetime
+            return
+        }
+
+        if let latestExpiration, latestExpiration > Date() {
+            proState = .subscription(expiresAt: latestExpiration)
+            return
+        }
+
+        proState = .none
+    }
+
+    private func listenForTransactions() async {
+        for await result in Transaction.updates {
+            guard let transaction = try? checkVerified(result) else { continue }
+            await transaction.finish()
+            await refreshEntitlements()
+        }
+    }
+}
+
+private func checkVerified<T>(_ result: VerificationResult<T>) throws -> T {
+    switch result {
+    case let .verified(safe):
+        safe
+    case let .unverified(_, error):
+        throw error
+    }
+}
+
+struct SettingsActionRow: View {
+    let title: LocalizedStringKey
+    let description: LocalizedStringKey
+    let icon: String
+    var iconColor: Color = .accentColor
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                SettingsIcon(systemName: icon, color: iconColor)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body)
+                        .fontWeight(.medium)
+                        .foregroundColor(.primary)
+
+                    Text(description)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ProUpgradeView: View {
+    @EnvironmentObject private var storeManager: StoreManager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("DockDoor Pro")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                Text("7-day free trial, then subscription. Or unlock forever with Lifetime.")
+                    .foregroundStyle(.secondary)
+            }
+
+            SettingsGroup(header: "Plans", compact: true) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if storeManager.isLoadingProducts {
+                        HStack(spacing: 12) {
+                            SettingsIcon(systemName: "cart.fill", color: .purple)
+                            Text("Loading plans?")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            ProgressView().scaleEffect(0.8)
+                        }
+                        .padding(.vertical, 8)
+                    } else {
+                        ForEach(storeManager.products) { product in
+                            planRow(for: product)
+                            if product.id != storeManager.products.last?.id {
+                                Divider().padding(.leading, 40)
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsGroup(header: "Manage", compact: true) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SettingsActionRow(
+                        title: "Restore Purchases",
+                        description: "Use if you already purchased on this Apple ID",
+                        icon: "arrow.clockwise",
+                        iconColor: .blue
+                    ) {
+                        Task { await storeManager.restorePurchases() }
+                    }
+
+                    Divider().padding(.leading, 40)
+
+                    SettingsActionRow(
+                        title: "Manage Subscription",
+                        description: "Change, cancel, or view your renewal date",
+                        icon: "creditcard.fill",
+                        iconColor: .green
+                    ) {
+                        if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+            }
+
+            if let message = storeManager.lastErrorMessage {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(18)
+        .frame(width: 520)
+        .task { storeManager.start() }
+    }
+
+    private func planRow(for product: Product) -> some View {
+        HStack(spacing: 12) {
+            SettingsIcon(systemName: icon(for: product.id), color: iconColor(for: product.id))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(product.displayName)
+                    .font(.body)
+                    .fontWeight(.medium)
+                Text(product.description)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(product.displayPrice)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                Button("Start") {
+                    Task { await storeManager.purchase(product) }
+                }
+                .buttonStyle(AccentButtonStyle(small: true))
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private func icon(for productID: String) -> String {
+        switch productID {
+        case StoreProductIDs.proMonthly:
+            "calendar"
+        case StoreProductIDs.proYearly:
+            "calendar.badge.clock"
+        case StoreProductIDs.proLifetime:
+            "infinity"
+        default:
+            "cart.fill"
+        }
+    }
+
+    private func iconColor(for productID: String) -> Color {
+        switch productID {
+        case StoreProductIDs.proMonthly:
+            .purple
+        case StoreProductIDs.proYearly:
+            .indigo
+        case StoreProductIDs.proLifetime:
+            .orange
+        default:
+            .accentColor
+        }
     }
 }

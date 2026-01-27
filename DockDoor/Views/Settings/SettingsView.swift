@@ -17,7 +17,7 @@ class SettingsManager: NSObject, ObservableObject {
     func showSettings() {
         if settingsWindowController == nil {
             let settingsView = SettingsView(updaterState: updaterState)
-            let hostingController = NSHostingController(rootView: settingsView)
+            let hostingController = NSHostingController(rootView: settingsView.environmentObject(StoreManager.shared))
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
                 styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
