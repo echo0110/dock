@@ -23,17 +23,47 @@ enum DockPosition {
 }
 
 class DockUtils {
-    static func getDockPosition() -> DockPosition {
-        var orientation: Int32 = 0
-        var pinning: Int32 = 0
-        CoreDockGetOrientationAndPinning(&orientation, &pinning)
-        switch orientation {
-        case 1: return .top
-        case 2: return .bottom
-        case 3: return .left
-        case 4: return .right
-        default: return .unknown
+    private static let dockDefaults = UserDefaults(suiteName: "com.apple.dock")
+
+    /// Reads the Dock's orientation from preferences. Values are typically "left", "bottom", or "right".
+    private static func preferredOrientation() -> DockPosition? {
+        guard let raw = dockDefaults?.string(forKey: "orientation")?.lowercased() else { return nil }
+        switch raw {
+        case "left": return .left
+        case "right": return .right
+        case "top": return .top
+        case "bottom": return .bottom
+        default: return nil
         }
+    }
+
+    static func isDockMagnificationEnabled() -> Bool {
+        dockDefaults?.object(forKey: "magnification") as? Bool ?? false
+    }
+
+    static func getDockPosition() -> DockPosition {
+        guard let screen = NSScreen.main else { return preferredOrientation() ?? .unknown }
+        let frame = screen.frame
+        let visible = screen.visibleFrame
+
+        let leftInset = visible.minX - frame.minX
+        let rightInset = frame.maxX - visible.maxX
+        let bottomInset = visible.minY - frame.minY
+        let topInset = frame.maxY - visible.maxY
+
+        let insets: [(DockPosition, CGFloat)] = [
+            (.left, leftInset),
+            (.right, rightInset),
+            (.bottom, bottomInset),
+            (.top, topInset),
+        ]
+
+        if let best = insets.max(by: { $0.1 < $1.1 }), best.1 >= 1 {
+            return best.0
+        }
+
+        // When Dock is auto-hidden, visibleFrame may not reflect its position; fall back to preferences.
+        return preferredOrientation() ?? .unknown
     }
 
     /// Returns the dock size in pixels based on the screen's visible frame.
@@ -60,22 +90,15 @@ final class DockAutoHideManager {
     private var isManagingDock: Bool = false
 
     func preventDockHiding(_ windowSwitcherActive: Bool = false) {
-        guard Defaults[.preventDockHide], !windowSwitcherActive else { return }
-        let currentAutoHideState = CoreDockGetAutoHideEnabled()
-
-        if currentAutoHideState {
-            wasAutoHideEnabled = currentAutoHideState
-            isManagingDock = true
-            CoreDockSetAutoHideEnabled(false)
-        }
+        // App Store builds must not call private Dock APIs.
+        // Keep this as a no-op; we still respect the user's setting elsewhere.
+        _ = windowSwitcherActive
+        guard Defaults[.preventDockHide] else { return }
     }
 
     func restoreDockState() {
-        if isManagingDock, let wasEnabled = wasAutoHideEnabled {
-            CoreDockSetAutoHideEnabled(wasEnabled)
-            wasAutoHideEnabled = nil
-            isManagingDock = false
-        }
+        wasAutoHideEnabled = nil
+        isManagingDock = false
     }
 
     func cleanup() {
