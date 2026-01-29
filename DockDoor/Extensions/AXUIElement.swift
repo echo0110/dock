@@ -8,6 +8,8 @@ import Cocoa
 
 // NOTE: Borrows code from https://github.com/lwouis/alt-tab-macos/blob/master/src/api-wrappers/AXUIElement.swift
 
+private let kAXWindowNumberAttribute = "AXWindowNumber"
+
 extension AXUIElement {
     func axCallWhichCanThrow<T>(_ result: AXError, _ successValue: inout T) throws -> T? {
         switch result {
@@ -20,8 +22,10 @@ extension AXUIElement {
     }
 
     func cgWindowId() throws -> CGWindowID? {
-        var id = CGWindowID(0)
-        return try axCallWhichCanThrow(_AXUIElementGetWindow(self, &id), &id)
+        if let num = try attribute(kAXWindowNumberAttribute, NSNumber.self) {
+            return CGWindowID(num.uint32Value)
+        }
+        return nil
     }
 
     func pid() throws -> pid_t? {
@@ -69,27 +73,6 @@ extension AXUIElement {
         try attribute(kAXWindowsAttribute, [AXUIElement].self)
     }
 
-    static func windowsByBruteForce(_ pid: pid_t) -> [AXUIElement] {
-        DebugLogger.measureSlow("windowsByBruteForce", thresholdMs: 100, details: "PID: \(pid)") {
-            var token = Data(count: 20)
-            token.replaceSubrange(0 ..< 4, with: withUnsafeBytes(of: pid) { Data($0) })
-            token.replaceSubrange(4 ..< 8, with: withUnsafeBytes(of: Int32(0)) { Data($0) })
-            token.replaceSubrange(8 ..< 12, with: withUnsafeBytes(of: Int32(0x636F_636F)) { Data($0) })
-
-            var results: [AXUIElement] = []
-            for axId: AXUIElementID in 0 ..< 1000 {
-                token.replaceSubrange(12 ..< 20, with: withUnsafeBytes(of: axId) { Data($0) })
-                if let el = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue(),
-                   let subrole = try? el.subrole(),
-                   [kAXStandardWindowSubrole, kAXDialogSubrole].contains(subrole)
-                {
-                    results.append(el)
-                }
-            }
-            return results
-        }
-    }
-
     static func allWindows(_ pid: pid_t, appElement: AXUIElement) -> [AXUIElement] {
         DebugLogger.measureSlow("allWindows", thresholdMs: 200, details: "PID: \(pid)") {
             var set = Set<AXUIElement>()
@@ -99,8 +82,9 @@ extension AXUIElement {
             }
             if let windows { set.formUnion(windows) }
 
-            let brute = windowsByBruteForce(pid)
-            set.formUnion(brute)
+            if let focused = try? appElement.focusedWindow() {
+                set.insert(focused)
+            }
 
             return Array(set)
         }
@@ -170,5 +154,3 @@ extension AXUIElement {
 enum AxError: Error {
     case runtimeError
 }
-
-typealias AXUIElementID = UInt64

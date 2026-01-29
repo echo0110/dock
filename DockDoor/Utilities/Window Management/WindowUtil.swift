@@ -384,7 +384,7 @@ extension WindowUtil {
     }
 
     static func captureWindowImage(windowID: CGWindowID, pid: pid_t, windowTitle: String? = nil, forceRefresh: Bool = false) async throws -> CGImage {
-        // CGSHWCaptureWindowList requires screen recording permission
+        // Capturing other apps' windows may require Screen Recording permission.
         guard hasScreenRecordingPermission() else {
             throw captureError
         }
@@ -403,17 +403,10 @@ extension WindowUtil {
         }
 
         var cgImage: CGImage
-        let connectionID = CGSMainConnectionID()
-        var windowIDUInt32 = UInt32(windowID)
-        let qualityOption: CGSWindowCaptureOptions = (Defaults[.windowImageCaptureQuality] == .best) ? .bestResolution : .nominalResolution
-        guard let capturedWindows = CGSHWCaptureWindowList(
-            connectionID,
-            &windowIDUInt32,
-            1,
-            [.ignoreGlobalClipShape, qualityOption]
-        ) as? [CGImage],
-            let capturedImage = capturedWindows.first
-        else {
+        let qualityOption: CGWindowImageOption = (Defaults[.windowImageCaptureQuality] == .best) ? .bestResolution : .nominalResolution
+        let options: CGWindowImageOption = [qualityOption, .boundsIgnoreFraming]
+
+        guard let capturedImage = CGWindowListCreateImage(.null, [.optionIncludingWindow], windowID, options) else {
             throw captureError
         }
         cgImage = capturedImage
@@ -566,37 +559,24 @@ extension WindowUtil {
     /// Uses SCShareableContent to determine on-screen status (modern API).
     /// TODO: Update window observer to track window space in cache
     static func filterWindowsByCurrentSpace(_ windows: [WindowInfo]) async -> [WindowInfo] {
-        let activeSpaceIDs = currentActiveSpaceIDs()
-
         // Use SCShareableContent to get on-screen window IDs (only if permission is granted)
-        let onScreenWindowIDs: Set<CGWindowID> = if hasScreenRecordingPermission(), let content = await getShareableContent(onScreenWindowsOnly: true) {
-            Set(content.windows.map(\.windowID))
+        var onScreenWindowIDs = Set<CGWindowID>()
+        if hasScreenRecordingPermission(), let content = await getShareableContent(onScreenWindowsOnly: true) {
+            onScreenWindowIDs = Set(content.windows.map(\.windowID))
         } else {
-            []
+            let cgOnScreen = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: AnyObject]]) ?? []
+            onScreenWindowIDs = Set(cgOnScreen.compactMap { desc -> CGWindowID? in
+                guard let n = desc[kCGWindowNumber as String] as? NSNumber else { return nil }
+                return CGWindowID(n.uint32Value)
+            })
         }
 
+        guard !onScreenWindowIDs.isEmpty else { return windows }
+
         return windows.filter { windowInfo in
-            let windowSpaces = Set(windowInfo.id.cgsSpaces().map { Int($0) })
-            let isOnScreen = onScreenWindowIDs.contains(windowInfo.id)
-
-            // For minimized/hidden windows, check if they belong to current space
-            if windowInfo.isMinimized || windowInfo.isHidden {
-                if !windowSpaces.isEmpty {
-                    return !windowSpaces.isDisjoint(with: activeSpaceIDs)
-                }
-                if let spaceID = windowInfo.spaceID {
-                    return activeSpaceIDs.contains(spaceID)
-                }
-                return true
-            }
-
-            // For normal windows, check space info
-            if !windowSpaces.isEmpty {
-                return !windowSpaces.isDisjoint(with: activeSpaceIDs)
-            }
-
-            // If no space info, check if window is on screen
-            return isOnScreen
+            // Without public Space IDs, filter by on-screen membership when available.
+            // Keep minimized/hidden windows (they may still be relevant to the user).
+            windowInfo.isMinimized || windowInfo.isHidden || onScreenWindowIDs.contains(windowInfo.id)
         }
     }
 
@@ -789,7 +769,7 @@ extension WindowUtil {
             let image = try await captureWindowImage(windowID: window.id, pid: pid, windowTitle: window.windowName, forceRefresh: true)
             var updated = window
             updated.image = image
-            updated.spaceID = window.id.cgsSpaces().first.map { Int($0) }
+            updated.spaceID = nil
             updateDesktopSpaceWindowCache(with: updated)
         }
     }
@@ -881,7 +861,7 @@ extension WindowUtil {
                 closeButton: closeButton,
                 lastAccessedTime: lastAccessedTime,
                 creationTime: creationTime,
-                spaceID: window.windowID.cgsSpaces().first.map { Int($0) },
+                spaceID: nil,
                 isMinimized: minimizedState,
                 isHidden: hiddenState
             )
@@ -906,7 +886,8 @@ extension WindowUtil {
 
         // Quick window ID check first (fast path)
         var cgID: CGWindowID = 0
-        if _AXUIElementGetWindow(axWindow, &cgID) == .success, cgID != 0 {
+        if let id = try? axWindow.cgWindowId(), id != 0 {
+            cgID = id
             // Skip if already cached with fresh image (pre-computed by caller)
             if skipWindowIDs.contains(cgID) { return }
             guard !excludeWindowIDs.contains(cgID) else { return }
@@ -929,30 +910,28 @@ extension WindowUtil {
         }
 
         guard !excludeWindowIDs.contains(cgID), !usedIDs.contains(cgID) else { return }
-        guard isAtLeastNormalLevel(cgID) else { return }
+
+        guard isValidCGWindowCandidate(cgID, in: cgCandidates) else { return }
+        guard let cgEntry = findCGEntry(for: cgID, in: cgCandidates) else { return }
+
+        let cgTitle = ((cgEntry[kCGWindowName as String] as? String) ?? cgID.windowTitle() ?? "")
 
         let titleFilters = Defaults[.windowTitleFilters]
         if !titleFilters.isEmpty {
-            let cgTitle = cgID.cgsTitle() ?? ""
             if titleFilters.contains(where: { cgTitle.lowercased().contains($0.lowercased()) }) {
                 return
             }
         }
 
-        guard isValidCGWindowCandidate(cgID, in: cgCandidates) else { return }
-        guard let cgEntry = findCGEntry(for: cgID, in: cgCandidates) else { return }
-
-        let activeSpaceIDs = currentActiveSpaceIDs()
         guard shouldAcceptWindow(
             axWindow: axWindow,
             windowID: cgID,
             cgEntry: cgEntry,
             app: app,
-            activeSpaceIDs: activeSpaceIDs,
             scBacked: false
         ) else { return }
 
-        let windowTitle = (try? axWindow.title()) ?? cgID.cgsTitle()
+        let windowTitle = (try? axWindow.title()) ?? cgTitle
         let minimizedState = (try? axWindow.isMinimized()) ?? false
         let hiddenState = app.isHidden
 
@@ -971,7 +950,7 @@ extension WindowUtil {
             closeButton: try? axWindow.closeButton(),
             lastAccessedTime: persistedData?.lastAccessedTime ?? Date(),
             creationTime: persistedData?.creationTime,
-            spaceID: cgID.cgsSpaces().first.map { Int($0) },
+            spaceID: nil,
             isMinimized: minimizedState,
             isHidden: hiddenState
         )
@@ -1009,7 +988,8 @@ extension WindowUtil {
     }
 
     static func removeWindowFromCache(with element: AXUIElement, in pid: pid_t) {
-        if let windowId = try? element.cgWindowId() {
+        let windowId = (try? element.cgWindowId()) ?? nil
+        if let windowId {
             removeWindowFromDesktopSpaceCache(with: windowId, in: pid)
         }
     }
@@ -1213,21 +1193,74 @@ extension WindowUtil {
     }
 }
 
-// MARK: - Private Helper Methods
+#if !APP_STORE
 
-extension WindowUtil {
-    /// Makes a window key by posting raw event bytes to the Window Server
-    /// Ported from https://github.com/Hammerspoon/hammerspoon/issues/370#issuecomment-545545468
-    static func makeKeyWindow(_ psn: inout ProcessSerialNumber, windowID: CGWindowID) {
-        var bytes = [UInt8](repeating: 0, count: 0xF8)
-        bytes[0x04] = 0xF8
-        bytes[0x3A] = 0x10
-        var wid = UInt32(windowID)
-        memcpy(&bytes[0x3C], &wid, MemoryLayout<UInt32>.size)
-        memset(&bytes[0x20], 0xFF, 0x10)
-        bytes[0x08] = 0x01
-        _ = SLPSPostEventRecordTo(&psn, &bytes)
-        bytes[0x08] = 0x02
-        _ = SLPSPostEventRecordTo(&psn, &bytes)
+    // MARK: - Private Helper Methods
+
+    extension WindowUtil {
+        /// Makes a window key by posting raw event bytes to the Window Server
+        /// Ported from https://github.com/Hammerspoon/hammerspoon/issues/370#issuecomment-545545468
+        static func makeKeyWindow(_ psn: inout ProcessSerialNumber, windowID: CGWindowID) {
+            var bytes = [UInt8](repeating: 0, count: 0xF8)
+            bytes[0x04] = 0xF8
+            bytes[0x3A] = 0x10
+            var wid = UInt32(windowID)
+            memcpy(&bytes[0x3C], &wid, MemoryLayout<UInt32>.size)
+            memset(&bytes[0x20], 0xFF, 0x10)
+            bytes[0x08] = 0x01
+            _ = SLPSPostEventRecordTo(&psn, &bytes)
+            bytes[0x08] = 0x02
+            _ = SLPSPostEventRecordTo(&psn, &bytes)
+        }
     }
-}
+#endif
+/*
+ ndif
+     }
+ }
+  SLPSPostEventRecordTo(&psn, &bytes)
+     }
+ }
+ * /
+     _ = SLPSPostEventRecordTo(&psn, &bytes)
+         bytes[0x08] = 0x02
+         _ = SLPSPostEventRecordTo(&psn, &bytes)
+     }
+ }
+
+         bytes[0x08] = 0x02
+         _ = SLPSPostEventRecordTo(&psn, &bytes)
+     }
+ }
+ [0x20], 0xFF, 0x10)
+         bytes[0x08] = 0x01
+         _ = SLPSPostEventRecordTo(&psn, &bytes)
+         bytes[0x08] = 0x02
+         _ = SLPSPostEventRecordTo(&psn, &bytes)
+     }
+ }
+  SLPSPostEventRecordTo(&psn, &bytes)
+     }
+ }
+
+     }
+ }
+  SLPSPostEventRecordTo(&psn, &bytes)
+     }
+ }
+  bytes[0x08] = 0x02
+         _ = SLPSPostEventRecordTo(&psn, &bytes)
+     }
+ }
+  SLPSPostEventRecordTo(&psn, &bytes)
+     }
+ }
+
+     }
+ }
+  SLPSPostEventRecordTo(&psn, &bytes)
+     }
+ }
+  }
+ }
+ */
