@@ -83,15 +83,13 @@ struct SupportSettingsView: View {
     private var statusText: String {
         switch storeManager.proState {
         case .none:
-            "Not active. Start a 7-day free trial, then subscribe (monthly/yearly) or unlock Lifetime."
+            "Not active. Start a 7-day free trial, then subscribe for $0.99/month."
         case let .subscription(expiresAt):
             if let expiresAt {
                 "Active until \(expiresAt.formatted(date: .abbreviated, time: .shortened))."
             } else {
                 "Active subscription."
             }
-        case .lifetime:
-            "Lifetime unlocked."
         }
     }
 
@@ -438,14 +436,10 @@ private struct TranslatorRow: View {
 }
 
 enum StoreProductIDs {
-    static let proMonthly = "com.ethanbills.DockDoor.pro.monthly"
-    static let proYearly = "com.ethanbills.DockDoor.pro.yearly"
-    static let proLifetime = "com.ethanbills.DockDoor.pro.lifetime"
+    static let proMonthly = "com.ethanbills.dockdoor.monthly"
 
     static let all: [String] = [
         proMonthly,
-        proYearly,
-        proLifetime,
     ]
 }
 
@@ -456,7 +450,6 @@ final class StoreManager: ObservableObject {
     enum ProState: Equatable {
         case none
         case subscription(expiresAt: Date?)
-        case lifetime
     }
 
     @Published private(set) var products: [Product] = []
@@ -470,7 +463,7 @@ final class StoreManager: ObservableObject {
         switch proState {
         case .none:
             false
-        case .subscription, .lifetime:
+        case .subscription:
             true
         }
     }
@@ -500,9 +493,6 @@ final class StoreManager: ObservableObject {
 
         do {
             products = try await Product.products(for: StoreProductIDs.all)
-            products.sort { lhs, rhs in
-                StoreProductIDs.all.firstIndex(of: lhs.id) ?? 999 < (StoreProductIDs.all.firstIndex(of: rhs.id) ?? 999)
-            }
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -536,40 +526,29 @@ final class StoreManager: ObservableObject {
     }
 
     func refreshEntitlements() async {
-        var hasLifetime = false
         var latestExpiration: Date?
+        var hasActiveEntitlementWithoutExpiration = false
 
         for await result in Transaction.currentEntitlements {
             guard let transaction = try? checkVerified(result) else { continue }
             guard transaction.revocationDate == nil else { continue }
+            guard transaction.productID == StoreProductIDs.proMonthly else { continue }
 
-            switch transaction.productID {
-            case StoreProductIDs.proLifetime:
-                hasLifetime = true
-            case StoreProductIDs.proMonthly, StoreProductIDs.proYearly:
-                if let expiration = transaction.expirationDate {
-                    if latestExpiration == nil || expiration > latestExpiration! {
-                        latestExpiration = expiration
-                    }
-                } else {
-                    latestExpiration = nil
+            if let expiration = transaction.expirationDate {
+                if latestExpiration == nil || expiration > latestExpiration! {
+                    latestExpiration = expiration
                 }
-            default:
-                break
+            } else {
+                hasActiveEntitlementWithoutExpiration = true
             }
         }
 
-        if hasLifetime {
-            proState = .lifetime
+        if let latestExpiration {
+            proState = latestExpiration > Date() ? .subscription(expiresAt: latestExpiration) : .none
             return
         }
 
-        if let latestExpiration, latestExpiration > Date() {
-            proState = .subscription(expiresAt: latestExpiration)
-            return
-        }
-
-        proState = .none
+        proState = hasActiveEntitlementWithoutExpiration ? .subscription(expiresAt: nil) : .none
     }
 
     private func listenForTransactions() async {
@@ -634,7 +613,7 @@ struct ProUpgradeView: View {
                 Text("DockDoor Pro")
                     .font(.title2)
                     .fontWeight(.semibold)
-                Text("7-day free trial, then subscription. Or unlock forever with Lifetime.")
+                Text("7-day free trial, then $0.99/month.")
                     .foregroundStyle(.secondary)
             }
 
@@ -643,7 +622,7 @@ struct ProUpgradeView: View {
                     if storeManager.isLoadingProducts {
                         HStack(spacing: 12) {
                             SettingsIcon(systemName: "cart.fill", color: .purple)
-                            Text("Loading plans?")
+                            Text("Loading plan?")
                                 .foregroundStyle(.secondary)
                             Spacer()
                             ProgressView().scaleEffect(0.8)
@@ -652,9 +631,6 @@ struct ProUpgradeView: View {
                     } else {
                         ForEach(storeManager.products) { product in
                             planRow(for: product)
-                            if product.id != storeManager.products.last?.id {
-                                Divider().padding(.leading, 40)
-                            }
                         }
                     }
                 }
@@ -664,7 +640,7 @@ struct ProUpgradeView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     SettingsActionRow(
                         title: "Restore Purchases",
-                        description: "Use if you already purchased on this Apple ID",
+                        description: "Use if you already subscribed on this Apple ID",
                         icon: "arrow.clockwise",
                         iconColor: .blue
                     ) {
@@ -699,56 +675,24 @@ struct ProUpgradeView: View {
 
     private func planRow(for product: Product) -> some View {
         HStack(spacing: 12) {
-            SettingsIcon(systemName: icon(for: product.id), color: iconColor(for: product.id))
+            SettingsIcon(systemName: "calendar", color: .purple)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(product.displayName)
                     .font(.body)
                     .fontWeight(.medium)
-                Text(product.description)
+                Text(product.displayPrice)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 6) {
-                Text(product.displayPrice)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-
-                Button("Start") {
-                    Task { await storeManager.purchase(product) }
-                }
-                .buttonStyle(AccentButtonStyle(small: true))
+            Button("Start") {
+                Task { await storeManager.purchase(product) }
             }
+            .buttonStyle(AccentButtonStyle(small: true))
         }
         .padding(.vertical, 8)
-    }
-
-    private func icon(for productID: String) -> String {
-        switch productID {
-        case StoreProductIDs.proMonthly:
-            "calendar"
-        case StoreProductIDs.proYearly:
-            "calendar.badge.clock"
-        case StoreProductIDs.proLifetime:
-            "infinity"
-        default:
-            "cart.fill"
-        }
-    }
-
-    private func iconColor(for productID: String) -> Color {
-        switch productID {
-        case StoreProductIDs.proMonthly:
-            .purple
-        case StoreProductIDs.proYearly:
-            .indigo
-        case StoreProductIDs.proLifetime:
-            .orange
-        default:
-            .accentColor
-        }
     }
 }

@@ -6689,10 +6689,10 @@
         }
       }
     },
-    "7-day free trial, then subscription (monthly/yearly)" : {
+    "7-day free trial, then $0.99/month" : {
 
     },
-    "7-day free trial, then subscription. Or unlock forever with Lifetime." : {
+    "7-day free trial, then $0.99/month." : {
 
     },
     "10 FPS" : {
@@ -68813,7 +68813,7 @@
         }
       }
     },
-    "Loading plans?" : {
+    "Loading plan?" : {
 
     },
     "Loading preview..." : {
@@ -131152,6 +131152,9 @@
       }
     },
     "Use if you already purchased on this Apple ID" : {
+
+    },
+    "Use if you already subscribed on this Apple ID" : {
 
     },
     "Use Liquid Glass (macOS 26+)" : {
