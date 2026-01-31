@@ -7,5 +7,11 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/nicklockwood/SwiftFormat", from: "0.54.3"),
     ],
-    targets: [.target(name: "BuildTools", path: "")]
+    targets: [
+        .target(
+            name: "BuildTools",
+            path: "",
+            exclude: [".build", "Package.resolved"]
+        ),
+    ]
 )

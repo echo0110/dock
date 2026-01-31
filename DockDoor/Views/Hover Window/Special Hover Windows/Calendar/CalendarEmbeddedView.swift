@@ -1,50 +1,54 @@
 import Defaults
 import SwiftUI
 
-struct CalendarEmbeddedView: View {
-    @ObservedObject var calendarInfo: DailyCalendarInfo
-    let uniformCardRadius: Bool
-    let idealWidth: CGFloat?
+#if !APP_STORE
 
-    @Environment(\.openURL) private var openURL
+    struct CalendarEmbeddedView: View {
+        @ObservedObject var calendarInfo: DailyCalendarInfo
+        let uniformCardRadius: Bool
+        let idealWidth: CGFloat?
 
-    var body: some View {
-        let currentEventAuth = calendarInfo.eventAuthStatus
-        let isLoadingCalendar = currentEventAuth == .notDetermined
+        @Environment(\.openURL) private var openURL
 
-        VStack(alignment: .leading, spacing: 8) {
-            if isLoadingCalendar {
-                CalendarSkeleton(isEmbedded: true, uniformCardRadius: uniformCardRadius)
-            } else if currentEventAuth == .denied || currentEventAuth == .restricted {
-                CalendarPermissionView(isEmbedded: true)
-            } else if currentEventAuth == .authorized {
-                if !calendarInfo.events.isEmpty {
-                    VStack(alignment: .leading, spacing: CalendarLayout.embeddedEventRowSpacing) {
-                        Text("Today")
-                            .font(.caption)
-                            .fontWeight(.medium)
-                            .foregroundColor(.secondary)
+        var body: some View {
+            let currentEventAuth = calendarInfo.eventAuthStatus
+            let isLoadingCalendar = currentEventAuth == .notDetermined
 
-                        LazyVStack(alignment: .leading, spacing: CalendarLayout.embeddedEventRowSpacing) {
-                            ForEach(calendarInfo.events.prefix(3)) { event in
-                                CalendarEventRow(event: event, isEmbedded: true)
-                            }
+            VStack(alignment: .leading, spacing: 8) {
+                if isLoadingCalendar {
+                    CalendarSkeleton(isEmbedded: true, uniformCardRadius: uniformCardRadius)
+                } else if currentEventAuth == .denied || currentEventAuth == .restricted {
+                    CalendarPermissionView(isEmbedded: true)
+                } else if currentEventAuth == .authorized {
+                    if !calendarInfo.events.isEmpty {
+                        VStack(alignment: .leading, spacing: CalendarLayout.embeddedEventRowSpacing) {
+                            Text("Today")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                                .foregroundColor(.secondary)
 
-                            if calendarInfo.events.count > 3 {
-                                Text("+\(calendarInfo.events.count - 3) more")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                                    .padding(.leading, 8)
+                            LazyVStack(alignment: .leading, spacing: CalendarLayout.embeddedEventRowSpacing) {
+                                ForEach(calendarInfo.events.prefix(3)) { event in
+                                    CalendarEventRow(event: event, isEmbedded: true)
+                                }
+
+                                if calendarInfo.events.count > 3 {
+                                    Text("+\(calendarInfo.events.count - 3) more")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                        .padding(.leading, 8)
+                                }
                             }
                         }
+                    } else {
+                        CalendarEmptyState(isEmbedded: true)
                     }
-                } else {
-                    CalendarEmptyState(isEmbedded: true)
                 }
             }
+            .padding(12)
+            .frame(minWidth: idealWidth ?? 200, alignment: .center)
+            .dockStyle(cornerRadius: CardRadius.inner, variant: 18, outerPadding: 0)
         }
-        .padding(12)
-        .frame(minWidth: idealWidth ?? 200, alignment: .center)
-        .dockStyle(cornerRadius: CardRadius.inner, variant: 18, outerPadding: 0)
     }
-}
+
+#endif

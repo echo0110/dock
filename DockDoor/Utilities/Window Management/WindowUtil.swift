@@ -1159,26 +1159,32 @@ extension WindowUtil {
 extension WindowUtil {
     /// Minimizes multiple windows concurrently off the main thread to avoid UI blocking.
     static func minimizeWindowsAsync(_ windows: [WindowInfo]) {
-        guard !windows.isEmpty else { return }
+        #if APP_STORE
+            // Window manipulation via Accessibility is not allowed for Mac App Store builds.
+            _ = windows
+            return
+        #else
+            guard !windows.isEmpty else { return }
 
-        let ownBundleId = Bundle.main.bundleIdentifier
-        let windowsToMinimize = windows.filter { !$0.isMinimized && $0.app.bundleIdentifier != ownBundleId }
-        guard !windowsToMinimize.isEmpty else { return }
+            let ownBundleId = Bundle.main.bundleIdentifier
+            let windowsToMinimize = windows.filter { !$0.isMinimized && $0.app.bundleIdentifier != ownBundleId }
+            guard !windowsToMinimize.isEmpty else { return }
 
-        for window in windowsToMinimize {
-            updateCachedWindowState(window, isMinimized: true)
-        }
+            for window in windowsToMinimize {
+                updateCachedWindowState(window, isMinimized: true)
+            }
 
-        // Perform AX operations concurrently in background
-        Task.detached(priority: .userInitiated) {
-            await withTaskGroup(of: Void.self) { group in
-                for window in windowsToMinimize {
-                    group.addTask {
-                        try? window.axElement.setAttribute(kAXMinimizedAttribute, true)
+            // Perform AX operations concurrently in background
+            Task.detached(priority: .userInitiated) {
+                await withTaskGroup(of: Void.self) { group in
+                    for window in windowsToMinimize {
+                        group.addTask {
+                            try? window.axElement.setAttribute(kAXMinimizedAttribute, true)
+                        }
                     }
                 }
             }
-        }
+        #endif
     }
 
     static func openNewWindow(app: NSRunningApplication) {
@@ -1214,53 +1220,3 @@ extension WindowUtil {
         }
     }
 #endif
-/*
- ndif
-     }
- }
-  SLPSPostEventRecordTo(&psn, &bytes)
-     }
- }
- * /
-     _ = SLPSPostEventRecordTo(&psn, &bytes)
-         bytes[0x08] = 0x02
-         _ = SLPSPostEventRecordTo(&psn, &bytes)
-     }
- }
-
-         bytes[0x08] = 0x02
-         _ = SLPSPostEventRecordTo(&psn, &bytes)
-     }
- }
- [0x20], 0xFF, 0x10)
-         bytes[0x08] = 0x01
-         _ = SLPSPostEventRecordTo(&psn, &bytes)
-         bytes[0x08] = 0x02
-         _ = SLPSPostEventRecordTo(&psn, &bytes)
-     }
- }
-  SLPSPostEventRecordTo(&psn, &bytes)
-     }
- }
-
-     }
- }
-  SLPSPostEventRecordTo(&psn, &bytes)
-     }
- }
-  bytes[0x08] = 0x02
-         _ = SLPSPostEventRecordTo(&psn, &bytes)
-     }
- }
-  SLPSPostEventRecordTo(&psn, &bytes)
-     }
- }
-
-     }
- }
-  SLPSPostEventRecordTo(&psn, &bytes)
-     }
- }
-  }
- }
- */

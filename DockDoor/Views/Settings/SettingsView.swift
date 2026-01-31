@@ -14,6 +14,7 @@ class SettingsManager: NSObject, ObservableObject {
         settingsWindowController?.close()
     }
 
+    @MainActor
     func showSettings() {
         if settingsWindowController == nil {
             let settingsView = SettingsView(updaterState: updaterState)
