@@ -32,7 +32,16 @@ extension Defaults.Keys {
     static let requireShiftTabToGoBack = Key<Bool>("requireShiftTabToGoBack", default: false)
     static let shouldHideOnDockItemClick = Key<Bool>("shouldHideOnDockItemClick", default: false)
     static let dockClickAction = Key<DockClickAction>("dockClickAction", default: .hide)
-    static let enableCmdRightClickQuit = Key<Bool>("enableCmdRightClickQuit", default: true)
+    static let enableCmdRightClickQuit = Key<Bool>(
+        "enableCmdRightClickQuit",
+        default: {
+            #if APP_STORE
+                false
+            #else
+                true
+            #endif
+        }()
+    )
     static let enableDockScrollGesture = Key<Bool>("enableDockScrollGesture", default: false)
     static let dockIconMediaScrollBehavior = Key<DockIconMediaScrollBehavior>("dockIconMediaScrollBehavior", default: .adjustVolume)
     static let mediaWidgetScrollBehavior = Key<MediaWidgetScrollBehavior>("mediaWidgetScrollBehavior", default: .seekPlayback)
@@ -73,9 +82,27 @@ extension Defaults.Keys {
     static let persistedWindowOrder = Key<[WindowOrderPersistence.PersistedWindowEntry]>("persistedWindowOrder", default: [])
     static let showAnimations = Key<Bool>("showAnimations", default: true)
     static let gradientColorPalette = Key<GradientColorPaletteSettings>("gradientColorPalette", default: .init())
-    static let enableWindowSwitcher = Key<Bool>("enableWindowSwitcher", default: true)
+    static let enableWindowSwitcher = Key<Bool>(
+        "enableWindowSwitcher",
+        default: {
+            #if APP_STORE
+                false
+            #else
+                true
+            #endif
+        }()
+    )
     static let instantWindowSwitcher = Key<Bool>("instantWindowSwitcher", default: false)
-    static let enableDockPreviews = Key<Bool>("enableDockPreviews", default: true)
+    static let enableDockPreviews = Key<Bool>(
+        "enableDockPreviews",
+        default: {
+            #if APP_STORE
+                false
+            #else
+                true
+            #endif
+        }()
+    )
     static let showWindowsFromCurrentSpaceOnly = Key<Bool>("showWindowsFromCurrentSpaceOnly", default: false)
     static let windowPreviewSortOrder = Key<WindowPreviewSortOrder>("windowPreviewSortOrder", default: .recentlyUsed)
     static let showWindowsFromCurrentSpaceOnlyInSwitcher = Key<Bool>("showWindowsFromCurrentSpaceOnlyInSwitcher", default: false)

@@ -344,9 +344,3 @@ extension WindowInfo {
         WindowUtil.purgeAppCache(with: app.processIdentifier)
     }
 }
-
-/*
- he(with: app.processIdentifier)
-     }
- }
- */
