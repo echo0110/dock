@@ -192,6 +192,7 @@
       }
     },
     " " : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -3829,6 +3830,7 @@
       }
     },
     "+%lld more" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -7836,6 +7838,7 @@
       }
     },
     "Accessibility" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -19260,6 +19263,7 @@
       }
     },
     "Automatic Updates" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -19639,9 +19643,6 @@
           }
         }
       }
-    },
-    "Automatically check for updates in the background" : {
-
     },
     "Automatically scrolls the window switcher when hovering over windows with the mouse." : {
       "extractionState" : "stale",
@@ -22313,6 +22314,7 @@
       }
     },
     "Calendar Access Needed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -22503,6 +22505,7 @@
       }
     },
     "Calendar Access Required" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -24032,6 +24035,7 @@
       }
     },
     "Check for Updates" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -24220,12 +24224,6 @@
           }
         }
       }
-    },
-    "Check Now" : {
-
-    },
-    "Choose between stable releases and beta versions" : {
-
     },
     "Choose how large window previews appear when hovering over dock icons. All window images are automatically scaled to fit within this size while maintaining their original proportions." : {
       "localizations" : {
@@ -34131,6 +34129,7 @@
       }
     },
     "Current Version" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -41369,6 +41368,7 @@
       }
     },
     "DockDoor needs access to your calendars to show events. Please enable Calendar access in System Settings > Privacy & Security > Calendars." : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -41559,6 +41559,7 @@
       }
     },
     "DockDoor needs permission to access your calendar." : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -43275,6 +43276,7 @@
       }
     },
     "Enable automatic checking for updates" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -46318,6 +46320,7 @@
       }
     },
     "Enabled" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -46889,6 +46892,7 @@
       }
     },
     "Enjoy your free day or add some events to your calendar." : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -51854,6 +51858,7 @@
       }
     },
     "For dock hover and window switching" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -52044,6 +52049,7 @@
       }
     },
     "For supported apps (Music, Spotify, Calendar), show interactive controls instead of window previews when hovering their Dock icons." : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -52232,6 +52238,9 @@
           }
         }
       }
+    },
+    "For supported apps (Music, Spotify), show interactive controls instead of window previews when hovering their Dock icons." : {
+
     },
     "For window preview images" : {
       "localizations" : {
@@ -55092,6 +55101,7 @@
 
     },
     "Grant Access" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -55282,6 +55292,7 @@
       }
     },
     "Grant both permissions to continue" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -55661,6 +55672,9 @@
           }
         }
       }
+    },
+    "Grant Screen Recording to continue" : {
+
     },
     "Granted" : {
       "localizations" : {
@@ -57949,6 +57963,7 @@
       }
     },
     "Hide All" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -66721,6 +66736,7 @@
       }
     },
     "Last checked: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -68434,6 +68450,7 @@
       }
     },
     "Loading calendars..." : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -69577,6 +69594,7 @@
       }
     },
     "Make sure you have calendars set up in the Calendar app." : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -77206,6 +77224,7 @@
       }
     },
     "No calendars found" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -77586,6 +77605,7 @@
       }
     },
     "No events scheduled for today!" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -77776,6 +77796,7 @@
       }
     },
     "No events today" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -78729,6 +78750,7 @@
       }
     },
     "No recent checks" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -82728,6 +82750,7 @@
       }
     },
     "Open System Privacy Settings" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -82918,6 +82941,7 @@
       }
     },
     "Open System Settings" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -98169,6 +98193,7 @@
 
     },
     "Required for dock hover detection and window switcher hotkeys" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -106360,6 +106385,7 @@
       }
     },
     "Select which calendars appear in the dock preview when hovering over the Calendar app." : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -109978,6 +110004,7 @@
       }
     },
     "Show All" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -111119,7 +111146,11 @@
         }
       }
     },
+    "Show media controls on Dock hover" : {
+
+    },
     "Show media/calendar controls on Dock hover" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -125050,6 +125081,7 @@
       }
     },
     "Today" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -125240,6 +125272,7 @@
       }
     },
     "Toggle" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -129240,6 +129273,7 @@
       }
     },
     "Up to Date" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -129811,6 +129845,7 @@
       }
     },
     "Update Channel" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -130192,6 +130227,7 @@
       }
     },
     "Update v%@ available" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -130574,6 +130610,7 @@
     },
     "Updates" : {
       "comment" : "Settings tab title",
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -132878,6 +132915,7 @@
       }
     },
     "Version %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
@@ -146218,6 +146256,7 @@
       }
     },
     "Your app is on version %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "af" : {
           "stringUnit" : {
