@@ -85,7 +85,11 @@ struct SupportSettingsView: View {
     private var statusText: String {
         switch storeManager.proState {
         case .none:
-            "Not active. Start a 7-day free trial, then subscribe for $0.99/month."
+            if let marketingText = storeManager.proMarketingText {
+                "Not active. \(marketingText)"
+            } else {
+                "Not active."
+            }
         case let .subscription(expiresAt):
             if let expiresAt {
                 "Active until \(expiresAt.formatted(date: .abbreviated, time: .shortened))."
@@ -442,7 +446,7 @@ private struct TranslatorRow: View {
 }
 
 enum StoreProductIDs {
-    static let proMonthly = "com.ethanbills.dockdoor.monthly"
+    static let proMonthly = "com.ethanbills.dockdoor.monthly.v2"
 
     static let all: [String] = [
         proMonthly,
@@ -464,6 +468,32 @@ final class StoreManager: ObservableObject {
     @Published private(set) var lastErrorMessage: String?
 
     private var updatesTask: Task<Void, Never>?
+
+    var proProduct: Product? {
+        products.first(where: { $0.id == StoreProductIDs.proMonthly }) ?? products.first
+    }
+
+    var proPricePerPeriodText: String? {
+        guard let product = proProduct else { return nil }
+        return pricePerPeriodText(for: product)
+    }
+
+    var proTrialText: String? {
+        guard let product = proProduct else { return nil }
+        return trialText(for: product)
+    }
+
+    var proMarketingText: String? {
+        if let trial = proTrialText, let price = proPricePerPeriodText {
+            return "\(trial), then \(price)."
+        }
+
+        if let price = proPricePerPeriodText {
+            return "Subscribe for \(price)."
+        }
+
+        return nil
+    }
 
     var isPro: Bool {
         switch proState {
@@ -564,6 +594,56 @@ final class StoreManager: ObservableObject {
             await refreshEntitlements()
         }
     }
+
+    private func pricePerPeriodText(for product: Product) -> String? {
+        guard let subscription = product.subscription else { return nil }
+        let period = subscription.subscriptionPeriod
+        let periodText = formattedPeriodText(for: period)
+        return "\(product.displayPrice)/\(periodText)"
+    }
+
+    private func trialText(for product: Product) -> String? {
+        guard
+            let subscription = product.subscription,
+            let offer = subscription.introductoryOffer,
+            offer.paymentMode == .freeTrial
+        else {
+            return nil
+        }
+
+        let periodUnit = formattedPeriodAdjectiveUnit(for: offer.period)
+        return "\(offer.period.value)-\(periodUnit) free trial"
+    }
+
+    private func formattedPeriodText(for period: Product.SubscriptionPeriod) -> String {
+        switch period.unit {
+        case .day:
+            return period.value == 1 ? "day" : "days"
+        case .week:
+            return period.value == 1 ? "week" : "weeks"
+        case .month:
+            return period.value == 1 ? "month" : "months"
+        case .year:
+            return period.value == 1 ? "year" : "years"
+        @unknown default:
+            return period.value == 1 ? "period" : "periods"
+        }
+    }
+
+    private func formattedPeriodAdjectiveUnit(for period: Product.SubscriptionPeriod) -> String {
+        switch period.unit {
+        case .day:
+            return "day"
+        case .week:
+            return "week"
+        case .month:
+            return "month"
+        case .year:
+            return "year"
+        @unknown default:
+            return "period"
+        }
+    }
 }
 
 private func checkVerified<T>(_ result: VerificationResult<T>) throws -> T {
@@ -612,15 +692,32 @@ struct SettingsActionRow: View {
 
 struct ProUpgradeView: View {
     @EnvironmentObject private var storeManager: StoreManager
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("DockDoor Pro")
-                    .font(.title2)
-                    .fontWeight(.semibold)
-                Text("7-day free trial, then $0.99/month.")
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("DockDoor Pro")
+                        .font(.title2)
+                        .fontWeight(.semibold)
+                    if let marketingText = storeManager.proMarketingText {
+                        Text(marketingText)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Close")
+                }
+                .buttonStyle(.plain)
             }
 
             SettingsGroup(header: "Plans", compact: true) {
@@ -694,11 +791,20 @@ struct ProUpgradeView: View {
 
             Spacer()
 
-            Button("Start") {
+            Button(startButtonTitle(for: product)) {
                 Task { await storeManager.purchase(product) }
             }
             .buttonStyle(AccentButtonStyle(small: true))
         }
         .padding(.vertical, 8)
+    }
+
+    private func startButtonTitle(for product: Product) -> String {
+        if let offer = product.subscription?.introductoryOffer,
+           offer.paymentMode == .freeTrial
+        {
+            return "Start Trial"
+        }
+        return "Start"
     }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum UpdateChannel: String, CaseIterable {
@@ -15,7 +16,7 @@ enum UpdateChannel: String, CaseIterable {
 }
 
 final class UpdaterState: ObservableObject {
-    @Published var canCheckForUpdates: Bool = false
+    @Published var canCheckForUpdates: Bool = true
     @Published var lastUpdateCheckDate: Date?
     @Published var currentVersion: String
     @Published var isAutomaticChecksEnabled: Bool = false
@@ -74,6 +75,9 @@ final class UpdaterState: ObservableObject {
 
     func checkForUpdates() {
         lastUpdateCheckDate = Date()
+        if let url = URL(string: "macappstore://showUpdatesPage") {
+            NSWorkspace.shared.open(url)
+        }
         updateStatus = .error(String(localized: "This build is distributed via the Mac App Store. Updates are handled by the App Store."))
     }
 

@@ -6691,12 +6691,6 @@
         }
       }
     },
-    "7-day free trial, then $0.99/month" : {
-
-    },
-    "7-day free trial, then $0.99/month." : {
-
-    },
     "10 FPS" : {
       "localizations" : {
         "af" : {
@@ -117248,9 +117242,6 @@
           }
         }
       }
-    },
-    "Start" : {
-
     },
     "Start on second window in Switcher" : {
       "localizations" : {
