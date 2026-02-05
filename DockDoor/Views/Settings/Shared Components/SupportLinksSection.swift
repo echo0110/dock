@@ -9,7 +9,7 @@ struct SupportLinksSection: View {
         VStack(alignment: .leading, spacing: 4) {
             SettingsActionRow(
                 title: storeManager.isPro ? "Manage DockDoor Pro" : "Upgrade to DockDoor Pro",
-                description: "7-day free trial, then $0.99/month",
+                description: LocalizedStringKey(storeManager.proMarketingText ?? "Subscribe to unlock DockDoor Pro"),
                 icon: "sparkles",
                 iconColor: .purple
             ) {
