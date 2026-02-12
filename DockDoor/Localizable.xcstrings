@@ -67301,6 +67301,9 @@
         }
       }
     },
+    "Legal" : {
+
+    },
     "Let's set things up" : {
       "localizations" : {
         "af" : {
@@ -93609,6 +93612,9 @@
         }
       }
     },
+    "Privacy Policy" : {
+
+    },
     "Profile" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -94560,6 +94566,9 @@
           }
         }
       }
+    },
+    "Read how DockDoor handles your data" : {
+
     },
     "Reading app information..." : {
       "localizations" : {
@@ -100282,6 +100291,9 @@
           }
         }
       }
+    },
+    "Review subscription terms and conditions" : {
+
     },
     "Right click a color to remove it." : {
       "localizations" : {
@@ -122400,6 +122412,9 @@
           }
         }
       }
+    },
+    "Terms of Use (EULA)" : {
+
     },
     "Thank you to all contributors ❤️" : {
       "extractionState" : "stale",

@@ -453,6 +453,11 @@ enum StoreProductIDs {
     ]
 }
 
+enum AppLegalLinks {
+    static let privacyPolicy = URL(string: "https://www.notion.so/Privacy-Policy-3059d4c820c580e48fcede568a4d4d5f?source=copy_link")!
+    static let termsOfUse = URL(string: "https://www.notion.so/Terms-of-Use-EULA-3059d4c820c58058b5e1cb6d878b7317?source=copy_link")!
+}
+
 @MainActor
 final class StoreManager: ObservableObject {
     static let shared = StoreManager()
@@ -762,6 +767,28 @@ struct ProUpgradeView: View {
                             NSWorkspace.shared.open(url)
                         }
                     }
+                }
+            }
+
+            SettingsGroup(header: "Legal", compact: true) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SettingsLinkRow(
+                        title: "Privacy Policy",
+                        description: "Read how DockDoor handles your data",
+                        icon: "hand.raised.fill",
+                        destination: AppLegalLinks.privacyPolicy,
+                        iconColor: .indigo
+                    )
+
+                    Divider().padding(.leading, 40)
+
+                    SettingsLinkRow(
+                        title: "Terms of Use (EULA)",
+                        description: "Review subscription terms and conditions",
+                        icon: "doc.text.fill",
+                        destination: AppLegalLinks.termsOfUse,
+                        iconColor: .teal
+                    )
                 }
             }
 
