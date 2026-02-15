@@ -70,6 +70,18 @@ private class WindowSwitchingCoordinator {
 
         var windows = WindowUtil.getAllWindowsOfAllApps()
 
+        // Cache may still be cold right after launch/permission changes.
+        // If the switcher is expected to show all apps but only one app is present,
+        // refresh discovery once and retry to avoid "only current app" behavior.
+        let shouldRetryWithFullRefresh = mode == .allWindows && !Defaults[.limitSwitcherToFrontmostApp]
+        if shouldRetryWithFullRefresh {
+            let uniqueApps = Set(windows.map { $0.app.bundleIdentifier ?? "\($0.app.processIdentifier)" })
+            if uniqueApps.count <= 1 {
+                await WindowUtil.updateAllWindowsInCurrentSpace()
+                windows = WindowUtil.getAllWindowsOfAllApps()
+            }
+        }
+
         let filterBySpace = (mode == .currentSpaceOnly || mode == .activeAppCurrentSpace)
             || (mode == .allWindows && Defaults[.showWindowsFromCurrentSpaceOnlyInSwitcher])
         if filterBySpace {
@@ -259,6 +271,7 @@ class KeybindHelper {
     private var runLoopSource: CFRunLoopSource?
     private var monitorTimer: Timer?
     private var unmanagedEventTapUserInfo: Unmanaged<KeybindHelperUserInfo>?
+    private var hasPromptedForAccessibility = false
 
     init(previewCoordinator: SharedPreviewWindowCoordinator) {
         self.previewCoordinator = previewCoordinator
@@ -330,6 +343,18 @@ class KeybindHelper {
             callback: KeybindHelper.eventCallback,
             userInfo: unmanagedEventTapUserInfo?.toOpaque()
         ) else {
+            // If hotkey interception cannot be installed due missing AX trust, surface an explicit prompt.
+            if !AXIsProcessTrusted(), !hasPromptedForAccessibility {
+                hasPromptedForAccessibility = true
+                MessageUtil.showAlert(
+                    title: "Accessibility Permissions Required",
+                    message: "DockDoor needs Accessibility permission for Alt+Tab and Cmd+Tab hotkeys. Click OK to open System Settings. Restart DockDoor after granting access.",
+                    actions: [.ok, .cancel],
+                    completion: { _ in
+                        SystemPreferencesHelper.openAccessibilityPreferences()
+                    }
+                )
+            }
             unmanagedEventTapUserInfo?.release()
             unmanagedEventTapUserInfo = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
@@ -514,8 +539,10 @@ class KeybindHelper {
             if previewCoordinator.isVisible, isWindowSwitcherActive || isCmdTabActive {
                 let clickLocation = NSEvent.mouseLocation
                 let windowFrame = previewCoordinator.frame
+                let searchFrame = SharedPreviewWindowCoordinator.activeInstance?.searchWindowFrame
+                let isInSearchWindow = searchFrame?.contains(clickLocation) ?? false
 
-                if windowFrame.contains(clickLocation) {
+                if windowFrame.contains(clickLocation) || isInSearchWindow {
                     let flags = event.flags
                     if flags.contains(.maskControl) {
                         var newFlags = flags
