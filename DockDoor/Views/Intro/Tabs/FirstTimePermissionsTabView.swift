@@ -5,11 +5,7 @@ struct FirstTimePermissionsTabView: View {
     @StateObject private var permissionsChecker = PermissionsChecker()
 
     private var bothPermissionsGranted: Bool {
-        #if APP_STORE
-            permissionsChecker.screenRecordingPermission
-        #else
-            permissionsChecker.accessibilityPermission && permissionsChecker.screenRecordingPermission
-        #endif
+        permissionsChecker.accessibilityPermission && permissionsChecker.screenRecordingPermission
     }
 
     var body: some View {
@@ -34,16 +30,14 @@ struct FirstTimePermissionsTabView: View {
             }
 
             VStack(spacing: 10) {
-                #if !APP_STORE
-                    EnabledActionRowView(
-                        title: String(localized: "Accessibility"),
-                        description: String(localized: "For dock hover and window switching"),
-                        isGranted: permissionsChecker.accessibilityPermission,
-                        iconName: "accessibility",
-                        action: { SystemPreferencesHelper.openAccessibilityPreferences() },
-                        disableShine: false
-                    )
-                #endif
+                EnabledActionRowView(
+                    title: String(localized: "Accessibility"),
+                    description: String(localized: "For dock hover and window switching"),
+                    isGranted: permissionsChecker.accessibilityPermission,
+                    iconName: "accessibility",
+                    action: { SystemPreferencesHelper.openAccessibilityPreferences() },
+                    disableShine: false
+                )
 
                 EnabledActionRowView(
                     title: String(localized: "Screen Recording"),
@@ -60,11 +54,7 @@ struct FirstTimePermissionsTabView: View {
             VStack(spacing: 8) {
                 Button(action: nextTab) {
                     HStack {
-                        #if APP_STORE
-                            Text(bothPermissionsGranted ? "Continue" : "Grant Screen Recording to continue")
-                        #else
-                            Text(bothPermissionsGranted ? "Continue" : "Grant both permissions to continue")
-                        #endif
+                        Text(bothPermissionsGranted ? "Continue" : "Grant both permissions to continue")
                         if bothPermissionsGranted {
                             Image(systemName: "arrow.right")
                         }

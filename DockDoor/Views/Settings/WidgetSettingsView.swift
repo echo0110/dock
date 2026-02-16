@@ -1,67 +1,58 @@
-import CoreGraphics
 import Defaults
-#if !APP_STORE
-    import EventKit
-#endif
+import EventKit
 import SwiftUI
 
-#if !APP_STORE
-    private struct CalendarItem: Identifiable {
-        let id: String
-        let title: String
-        let color: CGColor
-        let accountName: String
+private struct CalendarItem: Identifiable {
+    let id: String
+    let title: String
+    let color: CGColor
+    let accountName: String
 
-        var calendarIdentifier: String { id }
-    }
-#endif
+    var calendarIdentifier: String { id }
+}
 
 struct WidgetSettingsView: View {
     @Default(.showSpecialAppControls) var showSpecialAppControls
     @Default(.useEmbeddedMediaControls) var useEmbeddedMediaControls
     @Default(.showBigControlsWhenNoValidWindows) var showBigControlsWhenNoValidWindows
     @Default(.enablePinning) var enablePinning
-    #if !APP_STORE
-        @Default(.filteredCalendarIdentifiers) var filteredCalendarIdentifiers
-    #endif
+    @Default(.filteredCalendarIdentifiers) var filteredCalendarIdentifiers
     @Default(.mediaWidgetScrollBehavior) var mediaWidgetScrollBehavior
     @Default(.mediaWidgetScrollDirection) var mediaWidgetScrollDirection
 
-    #if !APP_STORE
-        @State private var availableCalendars: [CalendarItem] = []
-        @State private var isLoadingCalendars = true
-        @State private var authorizationStatus: EKAuthorizationStatus = .notDetermined
+    @State private var availableCalendars: [CalendarItem] = []
+    @State private var isLoadingCalendars = true
+    @State private var authorizationStatus: EKAuthorizationStatus = .notDetermined
 
-        private let eventStore = EKEventStore()
+    private let eventStore = EKEventStore()
 
-        private func loadCalendars() async -> [CalendarItem] {
-            await Task.detached(priority: .userInitiated) {
-                let eventStore = EKEventStore()
+    private func loadCalendars() async -> [CalendarItem] {
+        await Task.detached(priority: .userInitiated) {
+            let eventStore = EKEventStore()
 
-                let calendars = eventStore.calendars(for: .event)
-                    .map { cal in
-                        CalendarItem(
-                            id: cal.calendarIdentifier,
-                            title: cal.title,
-                            color: cal.cgColor,
-                            accountName: cal.source.title
-                        )
-                    }
-                    .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            let calendars = eventStore.calendars(for: .event)
+                .map { cal in
+                    CalendarItem(
+                        id: cal.calendarIdentifier,
+                        title: cal.title,
+                        color: cal.cgColor,
+                        accountName: cal.source.title
+                    )
+                }
+                .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
 
-                return calendars
-            }.value
+            return calendars
+        }.value
+    }
+
+    private func cleanupStaleFilters() {
+        let validIdentifiers = Set(availableCalendars.map(\.calendarIdentifier))
+        let staleIdentifiers = filteredCalendarIdentifiers.filter { !validIdentifiers.contains($0) }
+
+        if !staleIdentifiers.isEmpty {
+            filteredCalendarIdentifiers.removeAll { staleIdentifiers.contains($0) }
         }
-
-        private func cleanupStaleFilters() {
-            let validIdentifiers = Set(availableCalendars.map(\.calendarIdentifier))
-            let staleIdentifiers = filteredCalendarIdentifiers.filter { !validIdentifiers.contains($0) }
-
-            if !staleIdentifiers.isEmpty {
-                filteredCalendarIdentifiers.removeAll { staleIdentifiers.contains($0) }
-            }
-        }
-    #endif
+    }
 
     var body: some View {
         BaseSettingsView {
@@ -69,22 +60,12 @@ struct WidgetSettingsView: View {
                 SettingsGroup(header: "General") {
                     VStack(alignment: .leading, spacing: 10) {
                         Toggle(isOn: $showSpecialAppControls) {
-                            #if APP_STORE
-                                Text("Show media controls on Dock hover")
-                            #else
-                                Text("Show media/calendar controls on Dock hover")
-                            #endif
+                            Text("Show media/calendar controls on Dock hover")
                         }
-                        Group {
-                            #if APP_STORE
-                                Text("For supported apps (Music, Spotify), show interactive controls instead of window previews when hovering their Dock icons.")
-                            #else
-                                Text("For supported apps (Music, Spotify, Calendar), show interactive controls instead of window previews when hovering their Dock icons.")
-                            #endif
-                        }
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .padding(.leading, 20)
+                        Text("For supported apps (Music, Spotify, Calendar), show interactive controls instead of window previews when hovering their Dock icons.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .padding(.leading, 20)
 
                         if showSpecialAppControls {
                             Toggle(isOn: $useEmbeddedMediaControls) {
@@ -167,153 +148,151 @@ struct WidgetSettingsView: View {
                     }
                 }
 
-                #if !APP_STORE
-                    SettingsGroup(header: "Calendar") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Select which calendars appear in the dock preview when hovering over the Calendar app.")
-                                .font(.footnote)
-                                .foregroundColor(.secondary)
-                                .padding(.bottom, 4)
+                SettingsGroup(header: "Calendar") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Select which calendars appear in the dock preview when hovering over the Calendar app.")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                            .padding(.bottom, 4)
 
-                            if authorizationStatus == .denied || authorizationStatus == .restricted {
-                                VStack(spacing: 12) {
-                                    Image(systemName: "calendar.badge.exclamationmark")
-                                        .font(.largeTitle)
-                                        .foregroundColor(.secondary)
+                        if authorizationStatus == .denied || authorizationStatus == .restricted {
+                            VStack(spacing: 12) {
+                                Image(systemName: "calendar.badge.exclamationmark")
+                                    .font(.largeTitle)
+                                    .foregroundColor(.secondary)
 
-                                    Text("Calendar Access Required")
-                                        .font(.headline)
+                                Text("Calendar Access Required")
+                                    .font(.headline)
 
-                                    Text("DockDoor needs access to your calendars to show events. Please enable Calendar access in System Settings > Privacy & Security > Calendars.")
-                                        .font(.footnote)
-                                        .foregroundColor(.secondary)
-                                        .multilineTextAlignment(.center)
+                                Text("DockDoor needs access to your calendars to show events. Please enable Calendar access in System Settings > Privacy & Security > Calendars.")
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                                    .multilineTextAlignment(.center)
 
-                                    Button("Open System Settings") {
-                                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
-                                            NSWorkspace.shared.open(url)
-                                        }
+                                Button("Open System Settings") {
+                                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
+                                        NSWorkspace.shared.open(url)
                                     }
-                                    .buttonStyle(AccentButtonStyle(color: .accentColor))
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                            } else {
-                                ScrollView {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        if isLoadingCalendars {
-                                            HStack {
-                                                Spacer()
-                                                ProgressView()
-                                                    .scaleEffect(0.8)
-                                                Text("Loading calendars...")
-                                                    .foregroundColor(.secondary)
-                                                Spacer()
-                                            }
-                                            .padding()
-                                        } else if availableCalendars.isEmpty {
-                                            VStack(spacing: 8) {
-                                                Text("No calendars found")
-                                                    .foregroundColor(.secondary)
-                                                Text("Make sure you have calendars set up in the Calendar app.")
-                                                    .font(.footnote)
-                                                    .foregroundColor(.secondary)
-                                            }
-                                            .frame(maxWidth: .infinity)
-                                            .padding()
-                                        } else {
-                                            ForEach(availableCalendars) { calendar in
-                                                HStack(spacing: 8) {
-                                                    Toggle(isOn: Binding(
-                                                        get: {
-                                                            !filteredCalendarIdentifiers.contains(calendar.calendarIdentifier)
-                                                        },
-                                                        set: { isEnabled in
-                                                            if isEnabled {
-                                                                filteredCalendarIdentifiers.removeAll { $0 == calendar.calendarIdentifier }
-                                                            } else {
-                                                                if !filteredCalendarIdentifiers.contains(calendar.calendarIdentifier) {
-                                                                    filteredCalendarIdentifiers.append(calendar.calendarIdentifier)
-                                                                }
+                                .buttonStyle(AccentButtonStyle(color: .accentColor))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                        } else {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    if isLoadingCalendars {
+                                        HStack {
+                                            Spacer()
+                                            ProgressView()
+                                                .scaleEffect(0.8)
+                                            Text("Loading calendars...")
+                                                .foregroundColor(.secondary)
+                                            Spacer()
+                                        }
+                                        .padding()
+                                    } else if availableCalendars.isEmpty {
+                                        VStack(spacing: 8) {
+                                            Text("No calendars found")
+                                                .foregroundColor(.secondary)
+                                            Text("Make sure you have calendars set up in the Calendar app.")
+                                                .font(.footnote)
+                                                .foregroundColor(.secondary)
+                                        }
+                                        .frame(maxWidth: .infinity)
+                                        .padding()
+                                    } else {
+                                        ForEach(availableCalendars) { calendar in
+                                            HStack(spacing: 8) {
+                                                Toggle(isOn: Binding(
+                                                    get: {
+                                                        !filteredCalendarIdentifiers.contains(calendar.calendarIdentifier)
+                                                    },
+                                                    set: { isEnabled in
+                                                        if isEnabled {
+                                                            filteredCalendarIdentifiers.removeAll { $0 == calendar.calendarIdentifier }
+                                                        } else {
+                                                            if !filteredCalendarIdentifiers.contains(calendar.calendarIdentifier) {
+                                                                filteredCalendarIdentifiers.append(calendar.calendarIdentifier)
                                                             }
                                                         }
-                                                    )) { EmptyView() }
-
-                                                    Circle()
-                                                        .fill(Color(cgColor: calendar.color))
-                                                        .frame(width: 12, height: 12)
-
-                                                    VStack(alignment: .leading, spacing: 2) {
-                                                        Text(calendar.title)
-                                                            .lineLimit(1)
-
-                                                        Text(calendar.accountName)
-                                                            .font(.caption)
-                                                            .foregroundColor(.secondary)
-                                                            .lineLimit(1)
                                                     }
+                                                )) { EmptyView() }
 
-                                                    Spacer()
+                                                Circle()
+                                                    .fill(Color(cgColor: calendar.color))
+                                                    .frame(width: 12, height: 12)
+
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text(calendar.title)
+                                                        .lineLimit(1)
+
+                                                    Text(calendar.accountName)
+                                                        .font(.caption)
+                                                        .foregroundColor(.secondary)
+                                                        .lineLimit(1)
                                                 }
-                                                .padding(.vertical, 4)
+
+                                                Spacer()
                                             }
+                                            .padding(.vertical, 4)
                                         }
                                     }
-                                    .padding(8)
                                 }
-                                .frame(height: 200)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .stroke(Color.gray.opacity(0.25), lineWidth: 1)
-                                )
+                                .padding(8)
+                            }
+                            .frame(height: 200)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(Color.gray.opacity(0.25), lineWidth: 1)
+                            )
 
-                                if !availableCalendars.isEmpty {
-                                    HStack {
-                                        Button("Show All") {
-                                            filteredCalendarIdentifiers.removeAll()
-                                        }
-                                        .buttonStyle(AccentButtonStyle(color: .accentColor))
-                                        .disabled(filteredCalendarIdentifiers.isEmpty)
-
-                                        Spacer()
-
-                                        DangerButton(action: {
-                                            for calendar in availableCalendars {
-                                                if !filteredCalendarIdentifiers.contains(calendar.calendarIdentifier) {
-                                                    filteredCalendarIdentifiers.append(calendar.calendarIdentifier)
-                                                }
-                                            }
-                                        }) {
-                                            Text("Hide All")
-                                        }
-                                        .disabled(filteredCalendarIdentifiers.count == availableCalendars.count)
+                            if !availableCalendars.isEmpty {
+                                HStack {
+                                    Button("Show All") {
+                                        filteredCalendarIdentifiers.removeAll()
                                     }
+                                    .buttonStyle(AccentButtonStyle(color: .accentColor))
+                                    .disabled(filteredCalendarIdentifiers.isEmpty)
+
+                                    Spacer()
+
+                                    DangerButton(action: {
+                                        for calendar in availableCalendars {
+                                            if !filteredCalendarIdentifiers.contains(calendar.calendarIdentifier) {
+                                                filteredCalendarIdentifiers.append(calendar.calendarIdentifier)
+                                            }
+                                        }
+                                    }) {
+                                        Text("Hide All")
+                                    }
+                                    .disabled(filteredCalendarIdentifiers.count == availableCalendars.count)
                                 }
                             }
                         }
                     }
-                    .task {
+                }
+                .task {
+                    authorizationStatus = EKEventStore.authorizationStatus(for: .event)
+
+                    if authorizationStatus == .notDetermined {
+                        await withCheckedContinuation { continuation in
+                            eventStore.requestAccess(to: .event) { _, _ in
+                                continuation.resume()
+                            }
+                        }
                         authorizationStatus = EKEventStore.authorizationStatus(for: .event)
-
-                        if authorizationStatus == .notDetermined {
-                            await withCheckedContinuation { continuation in
-                                eventStore.requestAccess(to: .event) { _, _ in
-                                    continuation.resume()
-                                }
-                            }
-                            authorizationStatus = EKEventStore.authorizationStatus(for: .event)
-                        }
-
-                        if authorizationStatus == .authorized {
-                            isLoadingCalendars = true
-                            availableCalendars = await loadCalendars()
-                            cleanupStaleFilters()
-                            isLoadingCalendars = false
-                        } else {
-                            isLoadingCalendars = false
-                        }
                     }
-                #endif
+
+                    if authorizationStatus == .authorized {
+                        isLoadingCalendars = true
+                        availableCalendars = await loadCalendars()
+                        cleanupStaleFilters()
+                        isLoadingCalendars = false
+                    } else {
+                        isLoadingCalendars = false
+                    }
+                }
             }
         }
     }

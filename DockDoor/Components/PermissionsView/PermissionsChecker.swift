@@ -23,11 +23,7 @@ class PermissionsChecker: ObservableObject {
     }
 
     private func checkAccessibilityPermission() -> Bool {
-        #if APP_STORE
-            true
-        #else
-            AXIsProcessTrusted()
-        #endif
+        AXIsProcessTrusted()
     }
 
     private func checkScreenRecordingPermission() -> Bool {

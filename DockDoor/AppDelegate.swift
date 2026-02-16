@@ -29,9 +29,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         // Set global AX timeout to prevent hangs from unresponsive apps
-        #if !APP_STORE
-            AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
-        #endif
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
 
         storeManager.start()
 
@@ -54,39 +52,32 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let currentPreviewCoordinator = SharedPreviewWindowCoordinator()
             previewCoordinator = currentPreviewCoordinator
 
-            #if !APP_STORE
-                let needsDockObserver = Defaults[.enableDockPreviews] ||
-                    Defaults[.shouldHideOnDockItemClick] ||
-                    Defaults[.enableCmdRightClickQuit] ||
-                    Defaults[.enableDockScrollGesture]
+            let needsDockObserver = Defaults[.enableDockPreviews] ||
+                Defaults[.shouldHideOnDockItemClick] ||
+                Defaults[.enableCmdRightClickQuit] ||
+                Defaults[.enableDockScrollGesture]
 
-                if needsDockObserver {
-                    let dockObs = DockObserver(previewCoordinator: currentPreviewCoordinator)
-                    dockObserver = dockObs
-                }
+            if needsDockObserver {
+                let dockObs = DockObserver(previewCoordinator: currentPreviewCoordinator)
+                dockObserver = dockObs
+            }
 
-                appClosureObserver = WindowManipulationObservers(previewCoordinator: currentPreviewCoordinator)
+            appClosureObserver = WindowManipulationObservers(previewCoordinator: currentPreviewCoordinator)
 
-                if Defaults[.enableWindowSwitcher] || Defaults[.enableCmdTabEnhancements] {
-                    keybindHelper = KeybindHelper(previewCoordinator: currentPreviewCoordinator)
-                }
-            #else
-                dockObserver = nil
-                appClosureObserver = nil
-                keybindHelper = nil
-            #endif
+            if Defaults[.enableWindowSwitcher] || Defaults[.enableCmdTabEnhancements] {
+                keybindHelper = KeybindHelper(previewCoordinator: currentPreviewCoordinator)
+            }
 
             if Defaults[.showActiveAppIndicator] {
                 activeAppIndicator = ActiveAppIndicatorCoordinator()
             }
         }
 
-        #if !APP_STORE
-            Task(priority: .high) { [weak self] in
-                guard self != nil else { return }
-                await WindowUtil.updateAllWindowsInCurrentSpace()
-            }
-        #endif
+        Task(priority: .high) { [weak self] in
+            guard self != nil else { return }
+
+            await WindowUtil.updateAllWindowsInCurrentSpace()
+        }
 
         // Cold-start: seed all windows (including minimized and other Spaces) and start live AX tracker
         let seeder = WindowSeeder()
@@ -172,9 +163,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
-        Task { @MainActor in
-            settingsManager?.showSettings()
-        }
+        settingsManager?.showSettings()
     }
 
     func closeSettingsWindow() {

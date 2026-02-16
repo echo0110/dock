@@ -8,16 +8,14 @@ struct PermissionsView: View {
 
     var body: some View {
         VStack(alignment: .center, spacing: 16) {
-            #if !APP_STORE
-                EnabledActionRowView(
-                    title: String(localized: "Accessibility"),
-                    description: String(localized: "Required for dock hover detection and window switcher hotkeys"),
-                    isGranted: permissionsChecker.accessibilityPermission,
-                    iconName: "accessibility",
-                    action: openAccessibilityPreferences,
-                    disableShine: disableShine
-                )
-            #endif
+            EnabledActionRowView(
+                title: String(localized: "Accessibility"),
+                description: String(localized: "Required for dock hover detection and window switcher hotkeys"),
+                isGranted: permissionsChecker.accessibilityPermission,
+                iconName: "accessibility",
+                action: openAccessibilityPreferences,
+                disableShine: disableShine
+            )
 
             VStack(spacing: 8) {
                 EnabledActionRowView(
@@ -63,9 +61,7 @@ struct PermissionsView: View {
     }
 
     private func openAccessibilityPreferences() {
-        #if !APP_STORE
-            SystemPreferencesHelper.openAccessibilityPreferences()
-        #endif
+        SystemPreferencesHelper.openAccessibilityPreferences()
     }
 
     private func openScreenRecordingPreferences() {

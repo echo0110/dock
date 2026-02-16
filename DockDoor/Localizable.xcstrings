@@ -6689,6 +6689,12 @@
         }
       }
     },
+    "7-day free trial, then subscription (monthly/yearly)" : {
+
+    },
+    "7-day free trial, then subscription. Or unlock forever with Lifetime." : {
+
+    },
     "10 FPS" : {
       "localizations" : {
         "af" : {
@@ -67285,9 +67291,6 @@
         }
       }
     },
-    "Legal" : {
-
-    },
     "Let's set things up" : {
       "localizations" : {
         "af" : {
@@ -68810,7 +68813,7 @@
         }
       }
     },
-    "Loading plan?" : {
+    "Loading plans?" : {
 
     },
     "Loading preview..." : {
@@ -93588,9 +93591,6 @@
         }
       }
     },
-    "Privacy Policy" : {
-
-    },
     "Profile" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -94542,9 +94542,6 @@
           }
         }
       }
-    },
-    "Read how DockDoor handles your data" : {
-
     },
     "Reading app information..." : {
       "localizations" : {
@@ -100266,9 +100263,6 @@
           }
         }
       }
-    },
-    "Review subscription terms and conditions" : {
-
     },
     "Right click a color to remove it." : {
       "localizations" : {
@@ -117224,6 +117218,9 @@
         }
       }
     },
+    "Start" : {
+
+    },
     "Start on second window in Switcher" : {
       "localizations" : {
         "af" : {
@@ -122381,9 +122378,6 @@
           }
         }
       }
-    },
-    "Terms of Use (EULA)" : {
-
     },
     "Thank you to all contributors ❤️" : {
       "extractionState" : "stale",
@@ -131158,9 +131152,6 @@
       }
     },
     "Use if you already purchased on this Apple ID" : {
-
-    },
-    "Use if you already subscribed on this Apple ID" : {
 
     },
     "Use Liquid Glass (macOS 26+)" : {
