@@ -19,9 +19,7 @@ struct SupportSettingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 proSection
                 permissionsSection
-                #if !APP_STORE
-                    updatesSection
-                #endif
+                updatesSection
 //                acknowledgmentsSection
             }
         }
@@ -85,17 +83,15 @@ struct SupportSettingsView: View {
     private var statusText: String {
         switch storeManager.proState {
         case .none:
-            if let marketingText = storeManager.proMarketingText {
-                "Not active. \(marketingText)"
-            } else {
-                "Not active."
-            }
+            "Not active. Start a 7-day free trial, then subscribe (monthly/yearly) or unlock Lifetime."
         case let .subscription(expiresAt):
             if let expiresAt {
                 "Active until \(expiresAt.formatted(date: .abbreviated, time: .shortened))."
             } else {
                 "Active subscription."
             }
+        case .lifetime:
+            "Lifetime unlocked."
         }
     }
 
@@ -104,17 +100,15 @@ struct SupportSettingsView: View {
     private var permissionsSection: some View {
         SettingsGroup(header: "Permissions", compact: true) {
             VStack(alignment: .leading, spacing: 0) {
-                #if !APP_STORE
-                    PermissionRow(
-                        title: "Accessibility",
-                        description: "Required for dock hover detection and window switcher hotkeys",
-                        icon: "accessibility",
-                        isGranted: permissionsChecker.accessibilityPermission,
-                        action: { SystemPreferencesHelper.openAccessibilityPreferences() }
-                    )
+                PermissionRow(
+                    title: "Accessibility",
+                    description: "Required for dock hover detection and window switcher hotkeys",
+                    icon: "accessibility",
+                    isGranted: permissionsChecker.accessibilityPermission,
+                    action: { SystemPreferencesHelper.openAccessibilityPreferences() }
+                )
 
-                    Divider().padding(.leading, 40)
-                #endif
+                Divider().padding(.leading, 40)
 
                 PermissionRow(
                     title: "Screen Recording",
@@ -134,106 +128,104 @@ struct SupportSettingsView: View {
 
     // MARK: - Updates Section
 
-    #if !APP_STORE
-        private var updatesSection: some View {
-            SettingsGroup(header: "Updates") {
-                VStack(alignment: .leading, spacing: 12) {
-                    // Current version
-                    HStack(spacing: 12) {
-                        SettingsIcon(systemName: "checkmark.seal.fill", color: .green)
+    private var updatesSection: some View {
+        SettingsGroup(header: "Updates") {
+            VStack(alignment: .leading, spacing: 12) {
+                // Current version
+                HStack(spacing: 12) {
+                    SettingsIcon(systemName: "checkmark.seal.fill", color: .green)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Current Version")
-                                .font(.body)
-                            Text("Version \(updaterState.currentVersion)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        Spacer()
-
-                        updateStatusBadge
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Current Version")
+                            .font(.body)
+                        Text("Version \(updaterState.currentVersion)")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                     }
 
-                    Divider().padding(.leading, 40)
+                    Spacer()
 
-                    // Update channel
-                    HStack(spacing: 12) {
-                        SettingsIcon(systemName: "arrow.triangle.branch", color: .blue)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Update Channel")
-                                .font(.body)
-                            Text("Choose between stable releases and beta versions")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        Spacer()
-
-                        Picker("", selection: $updaterState.updateChannel) {
-                            ForEach(UpdateChannel.allCases, id: \.self) { channel in
-                                Text(channel.displayName).tag(channel)
-                            }
-                        }
-                        .labelsHidden()
-                        .frame(width: 100)
-                    }
-
-                    Divider().padding(.leading, 40)
-
-                    // Check for updates
-                    HStack(spacing: 12) {
-                        SettingsIcon(systemName: "arrow.triangle.2.circlepath", color: .orange)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Check for Updates")
-                                .font(.body)
-                            Text(lastCheckDescription)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        Spacer()
-
-                        Button("Check Now") {
-                            updaterState.checkForUpdates()
-                        }
-                        .buttonStyle(AccentButtonStyle(small: true))
-                        .disabled(!updaterState.canCheckForUpdates)
-                    }
-
-                    Divider().padding(.leading, 40)
-
-                    // Automatic updates toggle
-                    HStack(spacing: 12) {
-                        SettingsIcon(systemName: "clock.arrow.2.circlepath", color: .purple)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Automatic Updates")
-                                .font(.body)
-                            Text("Automatically check for updates in the background")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        Spacer()
-
-                        Toggle("", isOn: Binding(
-                            get: { updaterState.isAutomaticChecksEnabled },
-                            set: { _ in updaterState.toggleAutomaticChecks() }
-                        ))
-                        .labelsHidden()
-                    }
-
-                    Divider().padding(.leading, 40)
-
-                    // Debug logging
-                    DebugLoggingRow()
+                    updateStatusBadge
                 }
+
+                Divider().padding(.leading, 40)
+
+                // Update channel
+                HStack(spacing: 12) {
+                    SettingsIcon(systemName: "arrow.triangle.branch", color: .blue)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Update Channel")
+                            .font(.body)
+                        Text("Choose between stable releases and beta versions")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    Picker("", selection: $updaterState.updateChannel) {
+                        ForEach(UpdateChannel.allCases, id: \.self) { channel in
+                            Text(channel.displayName).tag(channel)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 100)
+                }
+
+                Divider().padding(.leading, 40)
+
+                // Check for updates
+                HStack(spacing: 12) {
+                    SettingsIcon(systemName: "arrow.triangle.2.circlepath", color: .orange)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Check for Updates")
+                            .font(.body)
+                        Text(lastCheckDescription)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    Button("Check Now") {
+                        updaterState.checkForUpdates()
+                    }
+                    .buttonStyle(AccentButtonStyle(small: true))
+                    .disabled(!updaterState.canCheckForUpdates)
+                }
+
+                Divider().padding(.leading, 40)
+
+                // Automatic updates toggle
+                HStack(spacing: 12) {
+                    SettingsIcon(systemName: "clock.arrow.2.circlepath", color: .purple)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Automatic Updates")
+                            .font(.body)
+                        Text("Automatically check for updates in the background")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    Toggle("", isOn: Binding(
+                        get: { updaterState.isAutomaticChecksEnabled },
+                        set: { _ in updaterState.toggleAutomaticChecks() }
+                    ))
+                    .labelsHidden()
+                }
+
+                Divider().padding(.leading, 40)
+
+                // Debug logging
+                DebugLoggingRow()
             }
         }
-    #endif
+    }
 
     private var lastCheckDescription: String {
         if let lastCheck = updaterState.lastUpdateCheckDate {
@@ -446,16 +438,15 @@ private struct TranslatorRow: View {
 }
 
 enum StoreProductIDs {
-    static let proMonthly = "com.ethanbills.dockdoor.monthly.v2"
+    static let proMonthly = "com.ethanbills.DockDoor.pro.monthly"
+    static let proYearly = "com.ethanbills.DockDoor.pro.yearly"
+    static let proLifetime = "com.ethanbills.DockDoor.pro.lifetime"
 
     static let all: [String] = [
         proMonthly,
+        proYearly,
+        proLifetime,
     ]
-}
-
-enum AppLegalLinks {
-    static let privacyPolicy = URL(string: "https://www.notion.so/Privacy-Policy-3059d4c820c580e48fcede568a4d4d5f?source=copy_link")!
-    static let termsOfUse = URL(string: "https://www.notion.so/Terms-of-Use-EULA-3059d4c820c58058b5e1cb6d878b7317?source=copy_link")!
 }
 
 @MainActor
@@ -465,6 +456,7 @@ final class StoreManager: ObservableObject {
     enum ProState: Equatable {
         case none
         case subscription(expiresAt: Date?)
+        case lifetime
     }
 
     @Published private(set) var products: [Product] = []
@@ -474,37 +466,11 @@ final class StoreManager: ObservableObject {
 
     private var updatesTask: Task<Void, Never>?
 
-    var proProduct: Product? {
-        products.first(where: { $0.id == StoreProductIDs.proMonthly }) ?? products.first
-    }
-
-    var proPricePerPeriodText: String? {
-        guard let product = proProduct else { return nil }
-        return pricePerPeriodText(for: product)
-    }
-
-    var proTrialText: String? {
-        guard let product = proProduct else { return nil }
-        return trialText(for: product)
-    }
-
-    var proMarketingText: String? {
-        if let trial = proTrialText, let price = proPricePerPeriodText {
-            return "\(trial), then \(price)."
-        }
-
-        if let price = proPricePerPeriodText {
-            return "Subscribe for \(price)."
-        }
-
-        return nil
-    }
-
     var isPro: Bool {
         switch proState {
         case .none:
             false
-        case .subscription:
+        case .subscription, .lifetime:
             true
         }
     }
@@ -534,6 +500,9 @@ final class StoreManager: ObservableObject {
 
         do {
             products = try await Product.products(for: StoreProductIDs.all)
+            products.sort { lhs, rhs in
+                StoreProductIDs.all.firstIndex(of: lhs.id) ?? 999 < (StoreProductIDs.all.firstIndex(of: rhs.id) ?? 999)
+            }
         } catch {
             lastErrorMessage = error.localizedDescription
         }
@@ -567,29 +536,40 @@ final class StoreManager: ObservableObject {
     }
 
     func refreshEntitlements() async {
+        var hasLifetime = false
         var latestExpiration: Date?
-        var hasActiveEntitlementWithoutExpiration = false
 
         for await result in Transaction.currentEntitlements {
             guard let transaction = try? checkVerified(result) else { continue }
             guard transaction.revocationDate == nil else { continue }
-            guard transaction.productID == StoreProductIDs.proMonthly else { continue }
 
-            if let expiration = transaction.expirationDate {
-                if latestExpiration == nil || expiration > latestExpiration! {
-                    latestExpiration = expiration
+            switch transaction.productID {
+            case StoreProductIDs.proLifetime:
+                hasLifetime = true
+            case StoreProductIDs.proMonthly, StoreProductIDs.proYearly:
+                if let expiration = transaction.expirationDate {
+                    if latestExpiration == nil || expiration > latestExpiration! {
+                        latestExpiration = expiration
+                    }
+                } else {
+                    latestExpiration = nil
                 }
-            } else {
-                hasActiveEntitlementWithoutExpiration = true
+            default:
+                break
             }
         }
 
-        if let latestExpiration {
-            proState = latestExpiration > Date() ? .subscription(expiresAt: latestExpiration) : .none
+        if hasLifetime {
+            proState = .lifetime
             return
         }
 
-        proState = hasActiveEntitlementWithoutExpiration ? .subscription(expiresAt: nil) : .none
+        if let latestExpiration, latestExpiration > Date() {
+            proState = .subscription(expiresAt: latestExpiration)
+            return
+        }
+
+        proState = .none
     }
 
     private func listenForTransactions() async {
@@ -597,56 +577,6 @@ final class StoreManager: ObservableObject {
             guard let transaction = try? checkVerified(result) else { continue }
             await transaction.finish()
             await refreshEntitlements()
-        }
-    }
-
-    private func pricePerPeriodText(for product: Product) -> String? {
-        guard let subscription = product.subscription else { return nil }
-        let period = subscription.subscriptionPeriod
-        let periodText = formattedPeriodText(for: period)
-        return "\(product.displayPrice)/\(periodText)"
-    }
-
-    private func trialText(for product: Product) -> String? {
-        guard
-            let subscription = product.subscription,
-            let offer = subscription.introductoryOffer,
-            offer.paymentMode == .freeTrial
-        else {
-            return nil
-        }
-
-        let periodUnit = formattedPeriodAdjectiveUnit(for: offer.period)
-        return "\(offer.period.value)-\(periodUnit) free trial"
-    }
-
-    private func formattedPeriodText(for period: Product.SubscriptionPeriod) -> String {
-        switch period.unit {
-        case .day:
-            return period.value == 1 ? "day" : "days"
-        case .week:
-            return period.value == 1 ? "week" : "weeks"
-        case .month:
-            return period.value == 1 ? "month" : "months"
-        case .year:
-            return period.value == 1 ? "year" : "years"
-        @unknown default:
-            return period.value == 1 ? "period" : "periods"
-        }
-    }
-
-    private func formattedPeriodAdjectiveUnit(for period: Product.SubscriptionPeriod) -> String {
-        switch period.unit {
-        case .day:
-            return "day"
-        case .week:
-            return "week"
-        case .month:
-            return "month"
-        case .year:
-            return "year"
-        @unknown default:
-            return "period"
         }
     }
 }
@@ -697,32 +627,15 @@ struct SettingsActionRow: View {
 
 struct ProUpgradeView: View {
     @EnvironmentObject private var storeManager: StoreManager
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("DockDoor Pro")
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                    if let marketingText = storeManager.proMarketingText {
-                        Text(marketingText)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Spacer()
-
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Close")
-                }
-                .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("DockDoor Pro")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                Text("7-day free trial, then subscription. Or unlock forever with Lifetime.")
+                    .foregroundStyle(.secondary)
             }
 
             SettingsGroup(header: "Plans", compact: true) {
@@ -730,7 +643,7 @@ struct ProUpgradeView: View {
                     if storeManager.isLoadingProducts {
                         HStack(spacing: 12) {
                             SettingsIcon(systemName: "cart.fill", color: .purple)
-                            Text("Loading plan?")
+                            Text("Loading plans?")
                                 .foregroundStyle(.secondary)
                             Spacer()
                             ProgressView().scaleEffect(0.8)
@@ -739,6 +652,9 @@ struct ProUpgradeView: View {
                     } else {
                         ForEach(storeManager.products) { product in
                             planRow(for: product)
+                            if product.id != storeManager.products.last?.id {
+                                Divider().padding(.leading, 40)
+                            }
                         }
                     }
                 }
@@ -748,7 +664,7 @@ struct ProUpgradeView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     SettingsActionRow(
                         title: "Restore Purchases",
-                        description: "Use if you already subscribed on this Apple ID",
+                        description: "Use if you already purchased on this Apple ID",
                         icon: "arrow.clockwise",
                         iconColor: .blue
                     ) {
@@ -770,28 +686,6 @@ struct ProUpgradeView: View {
                 }
             }
 
-            SettingsGroup(header: "Legal", compact: true) {
-                VStack(alignment: .leading, spacing: 0) {
-                    SettingsLinkRow(
-                        title: "Privacy Policy",
-                        description: "Read how DockDoor handles your data",
-                        icon: "hand.raised.fill",
-                        destination: AppLegalLinks.privacyPolicy,
-                        iconColor: .indigo
-                    )
-
-                    Divider().padding(.leading, 40)
-
-                    SettingsLinkRow(
-                        title: "Terms of Use (EULA)",
-                        description: "Review subscription terms and conditions",
-                        icon: "doc.text.fill",
-                        destination: AppLegalLinks.termsOfUse,
-                        iconColor: .teal
-                    )
-                }
-            }
-
             if let message = storeManager.lastErrorMessage {
                 Text(message)
                     .font(.caption)
@@ -805,33 +699,56 @@ struct ProUpgradeView: View {
 
     private func planRow(for product: Product) -> some View {
         HStack(spacing: 12) {
-            SettingsIcon(systemName: "calendar", color: .purple)
+            SettingsIcon(systemName: icon(for: product.id), color: iconColor(for: product.id))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(product.displayName)
                     .font(.body)
                     .fontWeight(.medium)
-                Text(product.displayPrice)
+                Text(product.description)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Spacer()
 
-            Button(startButtonTitle(for: product)) {
-                Task { await storeManager.purchase(product) }
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(product.displayPrice)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                Button("Start") {
+                    Task { await storeManager.purchase(product) }
+                }
+                .buttonStyle(AccentButtonStyle(small: true))
             }
-            .buttonStyle(AccentButtonStyle(small: true))
         }
         .padding(.vertical, 8)
     }
 
-    private func startButtonTitle(for product: Product) -> String {
-        if let offer = product.subscription?.introductoryOffer,
-           offer.paymentMode == .freeTrial
-        {
-            return "Start Trial"
+    private func icon(for productID: String) -> String {
+        switch productID {
+        case StoreProductIDs.proMonthly:
+            "calendar"
+        case StoreProductIDs.proYearly:
+            "calendar.badge.clock"
+        case StoreProductIDs.proLifetime:
+            "infinity"
+        default:
+            "cart.fill"
         }
-        return "Start"
+    }
+
+    private func iconColor(for productID: String) -> Color {
+        switch productID {
+        case StoreProductIDs.proMonthly:
+            .purple
+        case StoreProductIDs.proYearly:
+            .indigo
+        case StoreProductIDs.proLifetime:
+            .orange
+        default:
+            .accentColor
+        }
     }
 }

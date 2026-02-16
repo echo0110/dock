@@ -357,17 +357,11 @@ struct WindowPreviewHoverContainer: View {
                         }
                         .contentShape(Rectangle())
 
-                        #if !APP_STORE
-                            let shouldShowUpdateElements = updateAvailable && !mockPreviewActive
-                        #else
-                            let shouldShowUpdateElements = false
-                        #endif
+                        let shouldShowUpdateElements = updateAvailable && !mockPreviewActive
 
                         Group {
-                            #if !APP_STORE
-                                update(shouldShowUpdateElements)
-                            #endif
-                            massOperations(hoveringAppIcon && !shouldShowUpdateElements)
+                            update(shouldShowUpdateElements)
+                            massOperations(hoveringAppIcon && !updateAvailable)
                         }
                         .padding(.leading, 4)
                     }

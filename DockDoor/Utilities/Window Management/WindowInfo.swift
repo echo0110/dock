@@ -290,12 +290,14 @@ extension WindowInfo {
 
         func attemptActivation() -> Bool {
             do {
-                app.activate(options: [.activateIgnoringOtherApps, .activateAllWindows])
+                var psn = ProcessSerialNumber()
+                _ = GetProcessForPID(app.processIdentifier, &psn)
+                _ = _SLPSSetFrontProcessWithOptions(&psn, UInt32(id), SLPSMode.userGenerated.rawValue)
 
-                // Best-effort: tell AX to focus and raise this window
-                try? appAxElement.setAttribute(kAXFocusedWindowAttribute, axElement)
+                WindowUtil.makeKeyWindow(&psn, windowID: id)
+
                 try axElement.performAction(kAXRaiseAction)
-                try axElement.setAttribute(kAXMainAttribute, true)
+                try axElement.setAttribute(kAXMainWindowAttribute, true)
 
                 return true
             } catch {
