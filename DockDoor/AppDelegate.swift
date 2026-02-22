@@ -28,10 +28,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
-        // Set global AX timeout to prevent hangs from unresponsive apps
-        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
+        #if !APP_STORE
+            // Set global AX timeout to prevent hangs from unresponsive apps
+            AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
+        #endif
 
-        storeManager.start()
+        #if !APP_STORE
+            storeManager.start()
+        #endif
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
@@ -62,7 +66,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 dockObserver = dockObs
             }
 
-            appClosureObserver = WindowManipulationObservers(previewCoordinator: currentPreviewCoordinator)
+            #if !APP_STORE
+                appClosureObserver = WindowManipulationObservers(previewCoordinator: currentPreviewCoordinator)
+            #endif
 
             if Defaults[.enableWindowSwitcher] || Defaults[.enableCmdTabEnhancements] {
                 keybindHelper = KeybindHelper(previewCoordinator: currentPreviewCoordinator)
@@ -79,10 +85,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             await WindowUtil.updateAllWindowsInCurrentSpace()
         }
 
-        // Cold-start: seed all windows (including minimized and other Spaces) and start live AX tracker
-        let seeder = WindowSeeder()
-        seeder.run()
-        windowSeeder = seeder
+        #if !APP_STORE
+            // Cold-start: seed all windows (including minimized and other Spaces) and start live AX tracker
+            let seeder = WindowSeeder()
+            seeder.run()
+            windowSeeder = seeder
+        #endif
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

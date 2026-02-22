@@ -60,22 +60,30 @@ final class DockAutoHideManager {
     private var isManagingDock: Bool = false
 
     func preventDockHiding(_ windowSwitcherActive: Bool = false) {
-        guard Defaults[.preventDockHide], !windowSwitcherActive else { return }
-        let currentAutoHideState = CoreDockGetAutoHideEnabled()
+        #if APP_STORE
+            return
+        #else
+            guard Defaults[.preventDockHide], !windowSwitcherActive else { return }
+            let currentAutoHideState = CoreDockGetAutoHideEnabled()
 
-        if currentAutoHideState {
-            wasAutoHideEnabled = currentAutoHideState
-            isManagingDock = true
-            CoreDockSetAutoHideEnabled(false)
-        }
+            if currentAutoHideState {
+                wasAutoHideEnabled = currentAutoHideState
+                isManagingDock = true
+                CoreDockSetAutoHideEnabled(false)
+            }
+        #endif
     }
 
     func restoreDockState() {
-        if isManagingDock, let wasEnabled = wasAutoHideEnabled {
-            CoreDockSetAutoHideEnabled(wasEnabled)
-            wasAutoHideEnabled = nil
-            isManagingDock = false
-        }
+        #if APP_STORE
+            return
+        #else
+            if isManagingDock, let wasEnabled = wasAutoHideEnabled {
+                CoreDockSetAutoHideEnabled(wasEnabled)
+                wasAutoHideEnabled = nil
+                isManagingDock = false
+            }
+        #endif
     }
 
     func cleanup() {

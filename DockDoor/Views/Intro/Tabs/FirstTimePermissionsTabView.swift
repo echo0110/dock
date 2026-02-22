@@ -5,7 +5,11 @@ struct FirstTimePermissionsTabView: View {
     @StateObject private var permissionsChecker = PermissionsChecker()
 
     private var bothPermissionsGranted: Bool {
-        permissionsChecker.accessibilityPermission && permissionsChecker.screenRecordingPermission
+        #if APP_STORE
+            permissionsChecker.screenRecordingPermission
+        #else
+            permissionsChecker.accessibilityPermission && permissionsChecker.screenRecordingPermission
+        #endif
     }
 
     var body: some View {
@@ -30,14 +34,16 @@ struct FirstTimePermissionsTabView: View {
             }
 
             VStack(spacing: 10) {
-                EnabledActionRowView(
-                    title: String(localized: "Accessibility"),
-                    description: String(localized: "For dock hover and window switching"),
-                    isGranted: permissionsChecker.accessibilityPermission,
-                    iconName: "accessibility",
-                    action: { SystemPreferencesHelper.openAccessibilityPreferences() },
-                    disableShine: false
-                )
+                #if !APP_STORE
+                    EnabledActionRowView(
+                        title: String(localized: "Accessibility"),
+                        description: String(localized: "For dock hover and window switching"),
+                        isGranted: permissionsChecker.accessibilityPermission,
+                        iconName: "accessibility",
+                        action: { SystemPreferencesHelper.openAccessibilityPreferences() },
+                        disableShine: false
+                    )
+                #endif
 
                 EnabledActionRowView(
                     title: String(localized: "Screen Recording"),

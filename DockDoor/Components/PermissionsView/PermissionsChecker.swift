@@ -18,7 +18,11 @@ class PermissionsChecker: ObservableObject {
     }
 
     func checkPermissions() {
-        accessibilityPermission = checkAccessibilityPermission()
+        #if APP_STORE
+            accessibilityPermission = true
+        #else
+            accessibilityPermission = checkAccessibilityPermission()
+        #endif
         screenRecordingPermission = checkScreenRecordingPermission()
     }
 
