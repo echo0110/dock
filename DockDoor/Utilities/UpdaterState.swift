@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum UpdateChannel: String, CaseIterable {
@@ -15,7 +16,7 @@ enum UpdateChannel: String, CaseIterable {
 }
 
 final class UpdaterState: ObservableObject {
-    @Published var canCheckForUpdates: Bool = false
+    @Published var canCheckForUpdates: Bool = true
     @Published var lastUpdateCheckDate: Date?
     @Published var currentVersion: String
     @Published var isAutomaticChecksEnabled: Bool = false
@@ -64,6 +65,7 @@ final class UpdaterState: ObservableObject {
 
     init() {
         currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown"
+        canCheckForUpdates = true
 
         if let savedChannelRaw = UserDefaults.standard.string(forKey: "updateChannel"),
            let savedChannel = UpdateChannel(rawValue: savedChannelRaw)
@@ -74,7 +76,10 @@ final class UpdaterState: ObservableObject {
 
     func checkForUpdates() {
         lastUpdateCheckDate = Date()
-        updateStatus = .error(String(localized: "This build is distributed via the Mac App Store. Updates are handled by the App Store."))
+        let opened = NSWorkspace.shared.open(URL(string: "macappstore://showUpdatesPage")!)
+        updateStatus = opened
+            ? .error(String(localized: "Opened the App Store Updates page."))
+            : .error(String(localized: "Open the App Store and check updates manually."))
     }
 
     func toggleAutomaticChecks() {

@@ -285,42 +285,48 @@ extension WindowInfo {
     }
 
     func bringToFront() {
-        let maxRetries = 3
-        var retryCount = 0
+        #if APP_STORE
+            app.activate(options: [.activateIgnoringOtherApps])
+            WindowUtil.updateTimestampOptimistically(for: self)
+            return
+        #else
+            let maxRetries = 3
+            var retryCount = 0
 
-        func attemptActivation() -> Bool {
-            do {
-                var psn = ProcessSerialNumber()
-                _ = GetProcessForPID(app.processIdentifier, &psn)
-                _ = _SLPSSetFrontProcessWithOptions(&psn, UInt32(id), SLPSMode.userGenerated.rawValue)
+            func attemptActivation() -> Bool {
+                do {
+                    var psn = ProcessSerialNumber()
+                    _ = GetProcessForPID(app.processIdentifier, &psn)
+                    _ = _SLPSSetFrontProcessWithOptions(&psn, UInt32(id), SLPSMode.userGenerated.rawValue)
 
-                WindowUtil.makeKeyWindow(&psn, windowID: id)
+                    WindowUtil.makeKeyWindow(&psn, windowID: id)
 
-                try axElement.performAction(kAXRaiseAction)
-                try axElement.setAttribute(kAXMainWindowAttribute, true)
+                    try axElement.performAction(kAXRaiseAction)
+                    try axElement.setAttribute(kAXMainWindowAttribute, true)
 
-                return true
-            } catch {
-                print("Attempt \(retryCount + 1) failed to bring window to front: \(error)")
-                if error is AxError {
-                    WindowUtil.removeWindowFromDesktopSpaceCache(with: id, in: app.processIdentifier)
+                    return true
+                } catch {
+                    print("Attempt \(retryCount + 1) failed to bring window to front: \(error)")
+                    if error is AxError {
+                        WindowUtil.removeWindowFromDesktopSpaceCache(with: id, in: app.processIdentifier)
+                    }
+                    return false
                 }
-                return false
             }
-        }
 
-        while retryCount < maxRetries {
-            if attemptActivation() {
-                WindowUtil.updateTimestampOptimistically(for: self)
-                return
+            while retryCount < maxRetries {
+                if attemptActivation() {
+                    WindowUtil.updateTimestampOptimistically(for: self)
+                    return
+                }
+                retryCount += 1
+                if retryCount < maxRetries {
+                    usleep(50000)
+                }
             }
-            retryCount += 1
-            if retryCount < maxRetries {
-                usleep(50000)
-            }
-        }
 
-        print("Failed to bring window to front after \(maxRetries) attempts")
+            print("Failed to bring window to front after \(maxRetries) attempts")
+        #endif
     }
 
     func close() {

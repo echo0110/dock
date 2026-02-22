@@ -6,34 +6,36 @@ struct SupportLinksSection: View {
     @State private var showProUpgrade: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            SettingsActionRow(
-                title: storeManager.isPro ? "Manage DockDoor Pro" : "Upgrade to DockDoor Pro",
-                description: "7-day free trial, then subscription (monthly/yearly)",
-                icon: "sparkles",
-                iconColor: .purple
-            ) {
-                if storeManager.isPro {
-                    if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
-                        NSWorkspace.shared.open(url)
+        let base = VStack(alignment: .leading, spacing: 4) {
+            #if !APP_STORE
+                SettingsActionRow(
+                    title: storeManager.isPro ? "Manage DockDoor Pro" : "Upgrade to DockDoor Pro",
+                    description: "7-day free trial, then subscription (monthly/yearly)",
+                    icon: "sparkles",
+                    iconColor: .purple
+                ) {
+                    if storeManager.isPro {
+                        if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    } else {
+                        showProUpgrade = true
                     }
-                } else {
-                    showProUpgrade = true
                 }
-            }
 
-            Divider().padding(.leading, 40)
+                Divider().padding(.leading, 40)
 
-            SettingsActionRow(
-                title: "Restore Purchases",
-                description: "Use if you already purchased on this Apple ID",
-                icon: "arrow.clockwise",
-                iconColor: .blue
-            ) {
-                Task { await storeManager.restorePurchases() }
-            }
+                SettingsActionRow(
+                    title: "Restore Purchases",
+                    description: "Use if you already purchased on this Apple ID",
+                    icon: "arrow.clockwise",
+                    iconColor: .blue
+                ) {
+                    Task { await storeManager.restorePurchases() }
+                }
 
-            Divider().padding(.leading, 40)
+                Divider().padding(.leading, 40)
+            #endif
 
             // SettingsLinkRow(
             //     title: "Support DockDoor",
@@ -93,9 +95,15 @@ struct SupportLinksSection: View {
             //     iconColor: .purple
             // )
         }
-        .sheet(isPresented: $showProUpgrade) {
-            ProUpgradeView()
-        }
-        .task { storeManager.start() }
+
+        #if APP_STORE
+            base
+        #else
+            base
+                .sheet(isPresented: $showProUpgrade) {
+                    ProUpgradeView()
+                }
+                .task { storeManager.start() }
+        #endif
     }
 }

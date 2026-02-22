@@ -15,18 +15,26 @@ struct SupportSettingsView: View {
     }
 
     var body: some View {
-        BaseSettingsView {
+        let base = BaseSettingsView {
             VStack(alignment: .leading, spacing: 20) {
-                proSection
+                #if !APP_STORE
+                    proSection
+                #endif
                 permissionsSection
                 updatesSection
 //                acknowledgmentsSection
             }
         }
-        .sheet(isPresented: $showProUpgrade) {
-            ProUpgradeView()
-        }
-        .task { storeManager.start() }
+
+        #if APP_STORE
+            base
+        #else
+            base
+                .sheet(isPresented: $showProUpgrade) {
+                    ProUpgradeView()
+                }
+                .task { storeManager.start() }
+        #endif
     }
 
     private var proSection: some View {
@@ -100,15 +108,17 @@ struct SupportSettingsView: View {
     private var permissionsSection: some View {
         SettingsGroup(header: "Permissions", compact: true) {
             VStack(alignment: .leading, spacing: 0) {
-                PermissionRow(
-                    title: "Accessibility",
-                    description: "Required for dock hover detection and window switcher hotkeys",
-                    icon: "accessibility",
-                    isGranted: permissionsChecker.accessibilityPermission,
-                    action: { SystemPreferencesHelper.openAccessibilityPreferences() }
-                )
+                #if !APP_STORE
+                    PermissionRow(
+                        title: "Accessibility",
+                        description: "Required for dock hover detection and window switcher hotkeys",
+                        icon: "accessibility",
+                        isGranted: permissionsChecker.accessibilityPermission,
+                        action: { SystemPreferencesHelper.openAccessibilityPreferences() }
+                    )
 
-                Divider().padding(.leading, 40)
+                    Divider().padding(.leading, 40)
+                #endif
 
                 PermissionRow(
                     title: "Screen Recording",

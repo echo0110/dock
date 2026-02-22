@@ -20,8 +20,47 @@ extension AXUIElement {
     }
 
     func cgWindowId() throws -> CGWindowID? {
-        var id = CGWindowID(0)
-        return try axCallWhichCanThrow(_AXUIElementGetWindow(self, &id), &id)
+        #if APP_STORE
+            guard let ownerPid = try pid() else { return nil }
+            let cgAll = (CGWindowListCopyWindowInfo([.excludeDesktopElements], kCGNullWindowID) as? [[String: AnyObject]]) ?? []
+
+            let axTitle = (try? title())?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let axPos = try? position()
+            let axSize = try? size()
+
+            // Prefer exact title + owner PID match when possible.
+            if !axTitle.isEmpty, let match = cgAll.first(where: { desc in
+                let pid = (desc[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0
+                let title = (desc[kCGWindowName as String] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let layer = (desc[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 1
+                return pid == ownerPid && layer == 0 && title == axTitle
+            }) {
+                return CGWindowID((match[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0)
+            }
+
+            // Geometry fallback.
+            if let p = axPos, let s = axSize, s != .zero,
+               let match = cgAll.first(where: { desc in
+                   let pid = (desc[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0
+                   let layer = (desc[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 1
+                   guard pid == ownerPid, layer == 0 else { return false }
+                   let bounds = desc[kCGWindowBounds as String] as? [String: AnyObject]
+                   let rx = CGFloat((bounds?["X"] as? NSNumber)?.doubleValue ?? .infinity)
+                   let ry = CGFloat((bounds?["Y"] as? NSNumber)?.doubleValue ?? .infinity)
+                   let rw = CGFloat((bounds?["Width"] as? NSNumber)?.doubleValue ?? .infinity)
+                   let rh = CGFloat((bounds?["Height"] as? NSNumber)?.doubleValue ?? .infinity)
+                   let tol: CGFloat = 4.0
+                   return abs(rx - p.x) <= tol && abs(ry - p.y) <= tol && abs(rw - s.width) <= tol && abs(rh - s.height) <= tol
+               })
+            {
+                return CGWindowID((match[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0)
+            }
+
+            return nil
+        #else
+            var id = CGWindowID(0)
+            return try axCallWhichCanThrow(_AXUIElementGetWindow(self, &id), &id)
+        #endif
     }
 
     func pid() throws -> pid_t? {
@@ -70,24 +109,28 @@ extension AXUIElement {
     }
 
     static func windowsByBruteForce(_ pid: pid_t) -> [AXUIElement] {
-        DebugLogger.measureSlow("windowsByBruteForce", thresholdMs: 100, details: "PID: \(pid)") {
-            var token = Data(count: 20)
-            token.replaceSubrange(0 ..< 4, with: withUnsafeBytes(of: pid) { Data($0) })
-            token.replaceSubrange(4 ..< 8, with: withUnsafeBytes(of: Int32(0)) { Data($0) })
-            token.replaceSubrange(8 ..< 12, with: withUnsafeBytes(of: Int32(0x636F_636F)) { Data($0) })
+        #if APP_STORE
+            []
+        #else
+            DebugLogger.measureSlow("windowsByBruteForce", thresholdMs: 100, details: "PID: \(pid)") {
+                var token = Data(count: 20)
+                token.replaceSubrange(0 ..< 4, with: withUnsafeBytes(of: pid) { Data($0) })
+                token.replaceSubrange(4 ..< 8, with: withUnsafeBytes(of: Int32(0)) { Data($0) })
+                token.replaceSubrange(8 ..< 12, with: withUnsafeBytes(of: Int32(0x636F_636F)) { Data($0) })
 
-            var results: [AXUIElement] = []
-            for axId: AXUIElementID in 0 ..< 1000 {
-                token.replaceSubrange(12 ..< 20, with: withUnsafeBytes(of: axId) { Data($0) })
-                if let el = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue(),
-                   let subrole = try? el.subrole(),
-                   [kAXStandardWindowSubrole, kAXDialogSubrole].contains(subrole)
-                {
-                    results.append(el)
+                var results: [AXUIElement] = []
+                for axId: AXUIElementID in 0 ..< 1000 {
+                    token.replaceSubrange(12 ..< 20, with: withUnsafeBytes(of: axId) { Data($0) })
+                    if let el = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue(),
+                       let subrole = try? el.subrole(),
+                       [kAXStandardWindowSubrole, kAXDialogSubrole].contains(subrole)
+                    {
+                        results.append(el)
+                    }
                 }
+                return results
             }
-            return results
-        }
+        #endif
     }
 
     static func allWindows(_ pid: pid_t, appElement: AXUIElement) -> [AXUIElement] {
@@ -99,8 +142,10 @@ extension AXUIElement {
             }
             if let windows { set.formUnion(windows) }
 
-            let brute = windowsByBruteForce(pid)
-            set.formUnion(brute)
+            #if !APP_STORE
+                let brute = windowsByBruteForce(pid)
+                set.formUnion(brute)
+            #endif
 
             return Array(set)
         }

@@ -83107,6 +83107,12 @@
         }
       }
     },
+    "Open the App Store and check updates manually." : {
+
+    },
+    "Opened the App Store Updates page." : {
+
+    },
     "Option" : {
       "localizations" : {
         "af" : {
@@ -123521,9 +123527,6 @@
           }
         }
       }
-    },
-    "This build is distributed via the Mac App Store. Updates are handled by the App Store." : {
-
     },
     "This display is currently disconnected." : {
       "localizations" : {

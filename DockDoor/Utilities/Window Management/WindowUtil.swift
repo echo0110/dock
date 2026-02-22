@@ -384,7 +384,7 @@ extension WindowUtil {
     }
 
     static func captureWindowImage(windowID: CGWindowID, pid: pid_t, windowTitle: String? = nil, forceRefresh: Bool = false) async throws -> CGImage {
-        // CGSHWCaptureWindowList requires screen recording permission
+        // Window capture requires screen recording permission
         guard hasScreenRecordingPermission() else {
             throw captureError
         }
@@ -403,20 +403,31 @@ extension WindowUtil {
         }
 
         var cgImage: CGImage
-        let connectionID = CGSMainConnectionID()
-        var windowIDUInt32 = UInt32(windowID)
-        let qualityOption: CGSWindowCaptureOptions = (Defaults[.windowImageCaptureQuality] == .best) ? .bestResolution : .nominalResolution
-        guard let capturedWindows = CGSHWCaptureWindowList(
-            connectionID,
-            &windowIDUInt32,
-            1,
-            [.ignoreGlobalClipShape, qualityOption]
-        ) as? [CGImage],
-            let capturedImage = capturedWindows.first
-        else {
-            throw captureError
-        }
-        cgImage = capturedImage
+        #if APP_STORE
+            let imageOptions: CGWindowImageOption = (Defaults[.windowImageCaptureQuality] == .best)
+                ? [.bestResolution, .boundsIgnoreFraming]
+                : [.nominalResolution, .boundsIgnoreFraming]
+
+            guard let capturedImage = CGWindowListCreateImage(.null, .optionIncludingWindow, windowID, imageOptions) else {
+                throw captureError
+            }
+            cgImage = capturedImage
+        #else
+            let connectionID = CGSMainConnectionID()
+            var windowIDUInt32 = UInt32(windowID)
+            let qualityOption: CGSWindowCaptureOptions = (Defaults[.windowImageCaptureQuality] == .best) ? .bestResolution : .nominalResolution
+            guard let capturedWindows = CGSHWCaptureWindowList(
+                connectionID,
+                &windowIDUInt32,
+                1,
+                [.ignoreGlobalClipShape, qualityOption]
+            ) as? [CGImage],
+                let capturedImage = capturedWindows.first
+            else {
+                throw captureError
+            }
+            cgImage = capturedImage
+        #endif
 
         // Only scale down if previewScale is greater than 1
         let previewScale = Int(Defaults[.windowPreviewImageScale])
@@ -566,8 +577,6 @@ extension WindowUtil {
     /// Uses SCShareableContent to determine on-screen status (modern API).
     /// TODO: Update window observer to track window space in cache
     static func filterWindowsByCurrentSpace(_ windows: [WindowInfo]) async -> [WindowInfo] {
-        let activeSpaceIDs = currentActiveSpaceIDs()
-
         // Use SCShareableContent to get on-screen window IDs (only if permission is granted)
         let onScreenWindowIDs: Set<CGWindowID> = if hasScreenRecordingPermission(), let content = await getShareableContent(onScreenWindowsOnly: true) {
             Set(content.windows.map(\.windowID))
@@ -575,29 +584,40 @@ extension WindowUtil {
             []
         }
 
-        return windows.filter { windowInfo in
-            let windowSpaces = Set(windowInfo.id.cgsSpaces().map { Int($0) })
-            let isOnScreen = onScreenWindowIDs.contains(windowInfo.id)
+        #if APP_STORE
+            // Public API fallback: approximate current Space by on-screen windows.
+            // Hidden/minimized windows are preserved so switcher can still include them if already cached.
+            return windows.filter { windowInfo in
+                if windowInfo.isHidden || windowInfo.isMinimized { return true }
+                return onScreenWindowIDs.contains(windowInfo.id)
+            }
+        #else
+            let activeSpaceIDs = currentActiveSpaceIDs()
 
-            // For minimized/hidden windows, check if they belong to current space
-            if windowInfo.isMinimized || windowInfo.isHidden {
+            return windows.filter { windowInfo in
+                let windowSpaces = Set(windowInfo.id.cgsSpaces().map { Int($0) })
+                let isOnScreen = onScreenWindowIDs.contains(windowInfo.id)
+
+                // For minimized/hidden windows, check if they belong to current space
+                if windowInfo.isMinimized || windowInfo.isHidden {
+                    if !windowSpaces.isEmpty {
+                        return !windowSpaces.isDisjoint(with: activeSpaceIDs)
+                    }
+                    if let spaceID = windowInfo.spaceID {
+                        return activeSpaceIDs.contains(spaceID)
+                    }
+                    return true
+                }
+
+                // For normal windows, check space info
                 if !windowSpaces.isEmpty {
                     return !windowSpaces.isDisjoint(with: activeSpaceIDs)
                 }
-                if let spaceID = windowInfo.spaceID {
-                    return activeSpaceIDs.contains(spaceID)
-                }
-                return true
-            }
 
-            // For normal windows, check space info
-            if !windowSpaces.isEmpty {
-                return !windowSpaces.isDisjoint(with: activeSpaceIDs)
+                // If no space info, check if window is on screen
+                return isOnScreen
             }
-
-            // If no space info, check if window is on screen
-            return isOnScreen
-        }
+        #endif
     }
 
     static func getActiveWindows(of app: NSRunningApplication, context: WindowFetchContext = .dockPreview, ignoreSingleWindowFilter: Bool = false) async throws -> [WindowInfo] {
@@ -638,47 +658,55 @@ extension WindowUtil {
     }
 
     private static func discoverNonSCKWindowsViaAX(app: NSRunningApplication, sckWindowIDs: Set<CGWindowID>) async {
-        _ = await discoverWindowsViaAX(app: app, excludeWindowIDs: sckWindowIDs)
+        #if APP_STORE
+            return
+        #else
+            _ = await discoverWindowsViaAX(app: app, excludeWindowIDs: sckWindowIDs)
+        #endif
     }
 
     static func discoverWindowsViaAX(
         app: NSRunningApplication,
         excludeWindowIDs: Set<CGWindowID> = []
     ) async -> Int {
-        let pid = app.processIdentifier
-
-        guard let bundleId = app.bundleIdentifier, !filteredBundleIdentifiers.contains(bundleId) else {
-            purgeAppCache(with: pid)
+        #if APP_STORE
             return 0
-        }
+        #else
+            let pid = app.processIdentifier
 
-        if isAppFiltered(app) {
-            purgeAppCache(with: pid)
-            return 0
-        }
+            guard let bundleId = app.bundleIdentifier, !filteredBundleIdentifiers.contains(bundleId) else {
+                purgeAppCache(with: pid)
+                return 0
+            }
 
-        let appAX = AXUIElementCreateApplication(pid)
-        let axWindows = AXUIElement.allWindows(pid, appElement: appAX)
-        guard !axWindows.isEmpty else { return 0 }
+            if isAppFiltered(app) {
+                purgeAppCache(with: pid)
+                return 0
+            }
 
-        // Read cache once and compute sets to skip redundant processing
-        let cachedWindows = desktopSpaceWindowCacheManager.readCache(pid: pid)
-        let allCachedIDs = Set(cachedWindows.map(\.id))
-        let freshCachedIDs = freshCachedWindowIDs(for: pid, from: cachedWindows)
+            let appAX = AXUIElementCreateApplication(pid)
+            let axWindows = AXUIElement.allWindows(pid, appElement: appAX)
+            guard !axWindows.isEmpty else { return 0 }
 
-        // Process AX windows with limited concurrency
-        await LimitedConcurrency.forEachNonThrowing(axWindows, maxConcurrent: 4, timeout: 10) { axWin in
-            try await captureAndCacheAXWindowInfo(
-                axWindow: axWin,
-                appAxElement: appAX,
-                app: app,
-                excludeWindowIDs: excludeWindowIDs,
-                skipWindowIDs: freshCachedIDs,
-                existingCachedIDs: allCachedIDs
-            )
-        }
+            // Read cache once and compute sets to skip redundant processing
+            let cachedWindows = desktopSpaceWindowCacheManager.readCache(pid: pid)
+            let allCachedIDs = Set(cachedWindows.map(\.id))
+            let freshCachedIDs = freshCachedWindowIDs(for: pid, from: cachedWindows)
 
-        return axWindows.count
+            // Process AX windows with limited concurrency
+            await LimitedConcurrency.forEachNonThrowing(axWindows, maxConcurrent: 4, timeout: 10) { axWin in
+                try await captureAndCacheAXWindowInfo(
+                    axWindow: axWin,
+                    appAxElement: appAX,
+                    app: app,
+                    excludeWindowIDs: excludeWindowIDs,
+                    skipWindowIDs: freshCachedIDs,
+                    existingCachedIDs: allCachedIDs
+                )
+            }
+
+            return axWindows.count
+        #endif
     }
 
     static func updateNewWindowsForApp(_ app: NSRunningApplication) async {
@@ -707,7 +735,11 @@ extension WindowUtil {
 
     /// Discovers and caches windows via AX + CGS when SCK misses them (e.g., certain Adobe apps)
     private static func discoverNewWindowsViaAXFallback(app: NSRunningApplication) async {
-        _ = await discoverWindowsViaAX(app: app)
+        #if APP_STORE
+            return
+        #else
+            _ = await discoverWindowsViaAX(app: app)
+        #endif
     }
 
     static func updateAllWindowsInCurrentSpace() async {
@@ -848,6 +880,37 @@ extension WindowUtil {
             }
         }
 
+        #if APP_STORE
+            let persistedData = WindowOrderPersistence.getPersistedTimestamp(
+                bundleIdentifier: bundleId,
+                windowTitle: window.title
+            )
+            let lastAccessedTime = persistedData?.lastAccessedTime ?? Date.now
+            let creationTime = persistedData?.creationTime
+            let dummyAXElement = unsafeBitCast(kCFNull, to: AXUIElement.self)
+
+            var windowInfo = WindowInfo(
+                windowProvider: window,
+                app: app,
+                image: nil,
+                axElement: dummyAXElement,
+                appAxElement: dummyAXElement,
+                closeButton: nil,
+                lastAccessedTime: lastAccessedTime,
+                creationTime: creationTime,
+                spaceID: nil,
+                isMinimized: false,
+                isHidden: app.isHidden
+            )
+
+            if !Defaults[.disableImagePreview], let image = try? await captureWindowImage(window: window) {
+                windowInfo.image = image
+                windowInfo.imageCapturedTime = Date()
+            }
+            updateDesktopSpaceWindowCache(with: windowInfo)
+            return
+        #endif
+
         let appElement = AXUIElementCreateApplication(pid)
 
         guard let axWindows = try? appElement.windows(), !axWindows.isEmpty else {
@@ -902,87 +965,91 @@ extension WindowUtil {
         skipWindowIDs: Set<CGWindowID> = [],
         existingCachedIDs: Set<CGWindowID> = []
     ) async throws {
-        let pid = app.processIdentifier
+        #if APP_STORE
+            return
+        #else
+            let pid = app.processIdentifier
 
-        // Quick window ID check first (fast path)
-        var cgID: CGWindowID = 0
-        if _AXUIElementGetWindow(axWindow, &cgID) == .success, cgID != 0 {
-            // Skip if already cached with fresh image (pre-computed by caller)
-            if skipWindowIDs.contains(cgID) { return }
-            guard !excludeWindowIDs.contains(cgID) else { return }
-        }
+            // Quick window ID check first (fast path)
+            var cgID: CGWindowID = 0
+            if _AXUIElementGetWindow(axWindow, &cgID) == .success, cgID != 0 {
+                // Skip if already cached with fresh image (pre-computed by caller)
+                if skipWindowIDs.contains(cgID) { return }
+                guard !excludeWindowIDs.contains(cgID) else { return }
+            }
 
-        guard isValidAXWindowCandidate(axWindow) else { return }
+            guard isValidAXWindowCandidate(axWindow) else { return }
 
-        let cgCandidates = getCGWindowCandidates(for: pid)
-        // Use pre-computed cached IDs if provided, otherwise read from cache
-        let usedIDs = existingCachedIDs.isEmpty
-            ? Set<CGWindowID>(desktopSpaceWindowCacheManager.readCache(pid: pid).map(\.id))
-            : existingCachedIDs
+            let cgCandidates = getCGWindowCandidates(for: pid)
+            // Use pre-computed cached IDs if provided, otherwise read from cache
+            let usedIDs = existingCachedIDs.isEmpty
+                ? Set<CGWindowID>(desktopSpaceWindowCacheManager.readCache(pid: pid).map(\.id))
+                : existingCachedIDs
 
-        if cgID == 0 {
-            if let mapped = mapAXToCG(axWindow: axWindow, candidates: cgCandidates, excluding: usedIDs) {
-                cgID = mapped
+            if cgID == 0 {
+                if let mapped = mapAXToCG(axWindow: axWindow, candidates: cgCandidates, excluding: usedIDs) {
+                    cgID = mapped
+                } else {
+                    return
+                }
+            }
+
+            guard !excludeWindowIDs.contains(cgID), !usedIDs.contains(cgID) else { return }
+            guard isAtLeastNormalLevel(cgID) else { return }
+
+            let titleFilters = Defaults[.windowTitleFilters]
+            if !titleFilters.isEmpty {
+                let cgTitle = cgID.cgsTitle() ?? ""
+                if titleFilters.contains(where: { cgTitle.lowercased().contains($0.lowercased()) }) {
+                    return
+                }
+            }
+
+            guard isValidCGWindowCandidate(cgID, in: cgCandidates) else { return }
+            guard let cgEntry = findCGEntry(for: cgID, in: cgCandidates) else { return }
+
+            let activeSpaceIDs = currentActiveSpaceIDs()
+            guard shouldAcceptWindow(
+                axWindow: axWindow,
+                windowID: cgID,
+                cgEntry: cgEntry,
+                app: app,
+                activeSpaceIDs: activeSpaceIDs,
+                scBacked: false
+            ) else { return }
+
+            let windowTitle = (try? axWindow.title()) ?? cgID.cgsTitle()
+            let minimizedState = (try? axWindow.isMinimized()) ?? false
+            let hiddenState = app.isHidden
+
+            let persistedData: WindowOrderPersistence.PersistedWindowEntry? = if let bundleId = app.bundleIdentifier {
+                WindowOrderPersistence.getPersistedTimestamp(bundleIdentifier: bundleId, windowTitle: windowTitle)
             } else {
-                return
+                nil
             }
-        }
 
-        guard !excludeWindowIDs.contains(cgID), !usedIDs.contains(cgID) else { return }
-        guard isAtLeastNormalLevel(cgID) else { return }
+            var info = WindowInfo(
+                windowProvider: AXFallbackProvider(cgID: cgID),
+                app: app,
+                image: nil,
+                axElement: axWindow,
+                appAxElement: appAxElement,
+                closeButton: try? axWindow.closeButton(),
+                lastAccessedTime: persistedData?.lastAccessedTime ?? Date(),
+                creationTime: persistedData?.creationTime,
+                spaceID: cgID.cgsSpaces().first.map { Int($0) },
+                isMinimized: minimizedState,
+                isHidden: hiddenState
+            )
+            info.windowName = windowTitle
 
-        let titleFilters = Defaults[.windowTitleFilters]
-        if !titleFilters.isEmpty {
-            let cgTitle = cgID.cgsTitle() ?? ""
-            if titleFilters.contains(where: { cgTitle.lowercased().contains($0.lowercased()) }) {
-                return
+            if let image = try? await captureWindowImage(windowID: cgID, pid: pid, windowTitle: windowTitle) {
+                info.image = image
+                info.imageCapturedTime = Date()
             }
-        }
 
-        guard isValidCGWindowCandidate(cgID, in: cgCandidates) else { return }
-        guard let cgEntry = findCGEntry(for: cgID, in: cgCandidates) else { return }
-
-        let activeSpaceIDs = currentActiveSpaceIDs()
-        guard shouldAcceptWindow(
-            axWindow: axWindow,
-            windowID: cgID,
-            cgEntry: cgEntry,
-            app: app,
-            activeSpaceIDs: activeSpaceIDs,
-            scBacked: false
-        ) else { return }
-
-        let windowTitle = (try? axWindow.title()) ?? cgID.cgsTitle()
-        let minimizedState = (try? axWindow.isMinimized()) ?? false
-        let hiddenState = app.isHidden
-
-        let persistedData: WindowOrderPersistence.PersistedWindowEntry? = if let bundleId = app.bundleIdentifier {
-            WindowOrderPersistence.getPersistedTimestamp(bundleIdentifier: bundleId, windowTitle: windowTitle)
-        } else {
-            nil
-        }
-
-        var info = WindowInfo(
-            windowProvider: AXFallbackProvider(cgID: cgID),
-            app: app,
-            image: nil,
-            axElement: axWindow,
-            appAxElement: appAxElement,
-            closeButton: try? axWindow.closeButton(),
-            lastAccessedTime: persistedData?.lastAccessedTime ?? Date(),
-            creationTime: persistedData?.creationTime,
-            spaceID: cgID.cgsSpaces().first.map { Int($0) },
-            isMinimized: minimizedState,
-            isHidden: hiddenState
-        )
-        info.windowName = windowTitle
-
-        if let image = try? await captureWindowImage(windowID: cgID, pid: pid, windowTitle: windowTitle) {
-            info.image = image
-            info.imageCapturedTime = Date()
-        }
-
-        updateDesktopSpaceWindowCache(with: info)
+            updateDesktopSpaceWindowCache(with: info)
+        #endif
     }
 
     static func updateDesktopSpaceWindowCache(with windowInfo: WindowInfo) {
@@ -1218,16 +1285,18 @@ extension WindowUtil {
 extension WindowUtil {
     /// Makes a window key by posting raw event bytes to the Window Server
     /// Ported from https://github.com/Hammerspoon/hammerspoon/issues/370#issuecomment-545545468
-    static func makeKeyWindow(_ psn: inout ProcessSerialNumber, windowID: CGWindowID) {
-        var bytes = [UInt8](repeating: 0, count: 0xF8)
-        bytes[0x04] = 0xF8
-        bytes[0x3A] = 0x10
-        var wid = UInt32(windowID)
-        memcpy(&bytes[0x3C], &wid, MemoryLayout<UInt32>.size)
-        memset(&bytes[0x20], 0xFF, 0x10)
-        bytes[0x08] = 0x01
-        _ = SLPSPostEventRecordTo(&psn, &bytes)
-        bytes[0x08] = 0x02
-        _ = SLPSPostEventRecordTo(&psn, &bytes)
-    }
+    #if !APP_STORE
+        static func makeKeyWindow(_ psn: inout ProcessSerialNumber, windowID: CGWindowID) {
+            var bytes = [UInt8](repeating: 0, count: 0xF8)
+            bytes[0x04] = 0xF8
+            bytes[0x3A] = 0x10
+            var wid = UInt32(windowID)
+            memcpy(&bytes[0x3C], &wid, MemoryLayout<UInt32>.size)
+            memset(&bytes[0x20], 0xFF, 0x10)
+            bytes[0x08] = 0x01
+            _ = SLPSPostEventRecordTo(&psn, &bytes)
+            bytes[0x08] = 0x02
+            _ = SLPSPostEventRecordTo(&psn, &bytes)
+        }
+    #endif
 }
