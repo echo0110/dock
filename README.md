@@ -14,11 +14,18 @@ of that license.
 
 ## Build Instructions
 
-This repository includes full code and build configurations. Open the
-project in Xcode and build normally. All supporting files are present.
+1. Clone the repository:
+   git clone https://github.com/echo0110/dock.git
+
+2. Open `DockDoor.xcodeproj` with Xcode
+
+3. In Xcode, select your signing team and build/run
+
+This project includes all necessary files to build the app from source.
 
 ## App Store Source Link
 
 The corresponding App Store application includes this GPL-3.0 licensed code.
 The full source code and license details are publicly available here:
 https://github.com/echo0110/dock
+
