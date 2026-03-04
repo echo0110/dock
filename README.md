@@ -1,5 +1,3 @@
-<img width="1613" height="1096" alt="image" src="https://github.com/user-attachments/assets/b67a6e3c-25b2-4510-9385-dde1e581a112" /># dock
-Some modifications were made based on dockdoor.
 # Modified DockDoor GPL-3.0 Source
 
 This repository contains the full modified source code corresponding to the application distributed on the Apple App Store.
