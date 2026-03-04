@@ -110,6 +110,8 @@ extension Defaults.Keys {
     static let showMenuBarIcon = Key<Bool>("showMenuBarIcon", default: true)
     static let raisedWindowLevel = Key<Bool>("raisedWindowLevel", default: true)
     static let launched = Key<Bool>("launched", default: false)
+    static let didMigrateCoreFeaturesToEnabled = Key<Bool>("didMigrateCoreFeaturesToEnabled", default: false)
+    static let autoOpenPermissionPagesOnLaunch = Key<Bool>("autoOpenPermissionPagesOnLaunch", default: false)
     static let Int64maskCommand = Key<Int>("Int64maskCommand", default: 1_048_840)
     static let Int64maskControl = Key<Int>("Int64maskControl", default: 262_401)
     static let Int64maskAlternate = Key<Int>("Int64maskAlternate", default: 524_576)

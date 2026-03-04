@@ -908,53 +908,52 @@ extension WindowUtil {
                 windowInfo.imageCapturedTime = Date()
             }
             updateDesktopSpaceWindowCache(with: windowInfo)
-            return
-        #endif
+        #else
+            let appElement = AXUIElementCreateApplication(pid)
 
-        let appElement = AXUIElementCreateApplication(pid)
-
-        guard let axWindows = try? appElement.windows(), !axWindows.isEmpty else {
-            return
-        }
-
-        guard let windowRef = findWindow(matchingWindow: window, in: axWindows) else {
-            return
-        }
-
-        let closeButton = try? windowRef.closeButton()
-        let minimizeButton = try? windowRef.minimizeButton()
-        let minimizedState = (try? windowRef.isMinimized()) ?? false
-        let hiddenState = app.isHidden
-        let shouldWindowBeCaptured = (closeButton != nil) || (minimizeButton != nil)
-
-        if shouldWindowBeCaptured {
-            let persistedData = WindowOrderPersistence.getPersistedTimestamp(
-                bundleIdentifier: bundleId,
-                windowTitle: window.title
-            )
-            let lastAccessedTime = persistedData?.lastAccessedTime ?? Date.now
-            let creationTime = persistedData?.creationTime
-
-            var windowInfo = WindowInfo(
-                windowProvider: window,
-                app: app,
-                image: nil,
-                axElement: windowRef,
-                appAxElement: appElement,
-                closeButton: closeButton,
-                lastAccessedTime: lastAccessedTime,
-                creationTime: creationTime,
-                spaceID: window.windowID.cgsSpaces().first.map { Int($0) },
-                isMinimized: minimizedState,
-                isHidden: hiddenState
-            )
-
-            if let image = try? await captureWindowImage(window: window) {
-                windowInfo.image = image
-                windowInfo.imageCapturedTime = Date()
+            guard let axWindows = try? appElement.windows(), !axWindows.isEmpty else {
+                return
             }
-            updateDesktopSpaceWindowCache(with: windowInfo)
-        }
+
+            guard let windowRef = findWindow(matchingWindow: window, in: axWindows) else {
+                return
+            }
+
+            let closeButton = try? windowRef.closeButton()
+            let minimizeButton = try? windowRef.minimizeButton()
+            let minimizedState = (try? windowRef.isMinimized()) ?? false
+            let hiddenState = app.isHidden
+            let shouldWindowBeCaptured = (closeButton != nil) || (minimizeButton != nil)
+
+            if shouldWindowBeCaptured {
+                let persistedData = WindowOrderPersistence.getPersistedTimestamp(
+                    bundleIdentifier: bundleId,
+                    windowTitle: window.title
+                )
+                let lastAccessedTime = persistedData?.lastAccessedTime ?? Date.now
+                let creationTime = persistedData?.creationTime
+
+                var windowInfo = WindowInfo(
+                    windowProvider: window,
+                    app: app,
+                    image: nil,
+                    axElement: windowRef,
+                    appAxElement: appElement,
+                    closeButton: closeButton,
+                    lastAccessedTime: lastAccessedTime,
+                    creationTime: creationTime,
+                    spaceID: window.windowID.cgsSpaces().first.map { Int($0) },
+                    isMinimized: minimizedState,
+                    isHidden: hiddenState
+                )
+
+                if let image = try? await captureWindowImage(window: window) {
+                    windowInfo.image = image
+                    windowInfo.imageCapturedTime = Date()
+                }
+                updateDesktopSpaceWindowCache(with: windowInfo)
+            }
+        #endif
     }
 
     static func captureAndCacheAXWindowInfo(

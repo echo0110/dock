@@ -28,6 +28,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
+        #if APP_STORE
+            // One-time migration for users coming from gated builds where core features could be left disabled.
+            if !Defaults[.didMigrateCoreFeaturesToEnabled] {
+                Defaults[.enableWindowSwitcher] = true
+                Defaults[.enableDockPreviews] = true
+                Defaults[.didMigrateCoreFeaturesToEnabled] = true
+            }
+        #endif
+
         #if !APP_STORE
             // Set global AX timeout to prevent hangs from unresponsive apps
             AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
@@ -43,6 +52,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSWorkspace.didWakeNotification,
             object: nil
         )
+
+        if Defaults[.autoOpenPermissionPagesOnLaunch] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                SystemPreferencesHelper.printAppPathAndOpenPermissionPages()
+            }
+        }
 
         if Defaults[.showMenuBarIcon] {
             setupMenuBar()

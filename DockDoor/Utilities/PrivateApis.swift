@@ -5,8 +5,10 @@ let kAXFullscreenAttribute = "AXFullScreen"
 
 #if APP_STORE
 
+    private let dockPreferences = UserDefaults(suiteName: "com.apple.dock")
+
     func CoreDockGetOrientationAndPinning(_ outOrientation: UnsafeMutablePointer<Int32>, _ outPinning: UnsafeMutablePointer<Int32>) {
-        let orientation = UserDefaults.standard.string(forKey: "orientation") ?? "bottom"
+        let orientation = dockPreferences?.string(forKey: "orientation") ?? "bottom"
         let mapped: Int32 = switch orientation {
         case "top": 1
         case "bottom": 2
@@ -19,15 +21,15 @@ let kAXFullscreenAttribute = "AXFullScreen"
     }
 
     func CoreDockSetAutoHideEnabled(_ flag: Bool) {
-        UserDefaults.standard.set(flag, forKey: "autohide")
+        dockPreferences?.set(flag, forKey: "autohide")
     }
 
     func CoreDockGetAutoHideEnabled() -> Bool {
-        UserDefaults.standard.bool(forKey: "autohide")
+        dockPreferences?.bool(forKey: "autohide") ?? false
     }
 
     func CoreDockIsMagnificationEnabled() -> Bool {
-        UserDefaults.standard.bool(forKey: "magnification")
+        dockPreferences?.bool(forKey: "magnification") ?? false
     }
 
 #else

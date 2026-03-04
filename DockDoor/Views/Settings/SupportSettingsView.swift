@@ -9,6 +9,7 @@ struct SupportSettingsView: View {
     @StateObject private var permissionsChecker = PermissionsChecker()
     @EnvironmentObject private var storeManager: StoreManager
     @State private var showProUpgrade: Bool = false
+    @Default(.autoOpenPermissionPagesOnLaunch) private var autoOpenPermissionPagesOnLaunch
 
     init(updaterState: UpdaterState) {
         self.updaterState = updaterState
@@ -127,6 +128,25 @@ struct SupportSettingsView: View {
                     isGranted: permissionsChecker.screenRecordingPermission,
                     action: { SystemPreferencesHelper.openScreenRecordingPreferences() }
                 )
+            }
+
+            Divider().padding(.vertical, 10)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle("Auto-open permission pages on every launch", isOn: $autoOpenPermissionPagesOnLaunch)
+
+                Text("When enabled, DockDoor prints the current app path in Console and opens Accessibility + Screen Recording settings every time it starts.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                HStack {
+                    Button("Run Now: Print Path + Open Permissions") {
+                        SystemPreferencesHelper.printAppPathAndOpenPermissionPages()
+                    }
+                    .buttonStyle(AccentButtonStyle(small: true))
+
+                    Spacer()
+                }
             }
 
             Text("Changes to permissions require an app restart to take effect.")

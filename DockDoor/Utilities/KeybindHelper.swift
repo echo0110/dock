@@ -15,6 +15,11 @@ struct UserKeyBind: Codable, Defaults.Serializable {
     var modifierFlags: Int
 }
 
+private struct FallbackHotKeyAction {
+    let mode: SwitcherInvocationMode
+    let isShiftPressed: Bool
+}
+
 private class WindowSwitchingCoordinator {
     private var isProcessingSwitcher = false
     private var uiRenderingTask: Task<Void, Never>?
@@ -68,30 +73,40 @@ private class WindowSwitchingCoordinator {
         // Reset the immediate-select flag at start of initialization
         shouldSelectImmediately = false
 
-        var windows = WindowUtil.getAllWindowsOfAllApps()
+        func prepareWindows(_ allWindows: [WindowInfo]) async -> [WindowInfo] {
+            var windows = allWindows
 
-        let filterBySpace = (mode == .currentSpaceOnly || mode == .activeAppCurrentSpace)
-            || (mode == .allWindows && Defaults[.showWindowsFromCurrentSpaceOnlyInSwitcher])
-        if filterBySpace {
-            windows = await WindowUtil.filterWindowsByCurrentSpace(windows)
+            let filterBySpace = (mode == .currentSpaceOnly || mode == .activeAppCurrentSpace)
+                || (mode == .allWindows && Defaults[.showWindowsFromCurrentSpaceOnlyInSwitcher])
+            if filterBySpace {
+                windows = await WindowUtil.filterWindowsByCurrentSpace(windows)
+            }
+
+            let filterByApp = (mode == .activeAppOnly || mode == .activeAppCurrentSpace)
+                || (mode == .allWindows && Defaults[.limitSwitcherToFrontmostApp])
+            if filterByApp {
+                windows = WindowUtil.getWindowsForFrontmostApp(from: windows)
+            }
+
+            if !Defaults[.includeHiddenWindowsInSwitcher] {
+                windows = windows.filter { !$0.isHidden && !$0.isMinimized }
+            }
+
+            windows = WindowUtil.sortWindowsForSwitcher(windows)
+
+            // Group windows for selected apps (only in multi-app modes)
+            let isActiveAppMode = (mode == .activeAppOnly || mode == .activeAppCurrentSpace)
+            if !isActiveAppMode {
+                windows = WindowUtil.groupWindowsByApp(windows)
+            }
+
+            return windows
         }
 
-        let filterByApp = (mode == .activeAppOnly || mode == .activeAppCurrentSpace)
-            || (mode == .allWindows && Defaults[.limitSwitcherToFrontmostApp])
-        if filterByApp {
-            windows = WindowUtil.getWindowsForFrontmostApp(from: windows)
-        }
-
-        if !Defaults[.includeHiddenWindowsInSwitcher] {
-            windows = windows.filter { !$0.isHidden && !$0.isMinimized }
-        }
-
-        windows = WindowUtil.sortWindowsForSwitcher(windows)
-
-        // Group windows for selected apps (only in multi-app modes)
-        let isActiveAppMode = (mode == .activeAppOnly || mode == .activeAppCurrentSpace)
-        if !isActiveAppMode {
-            windows = WindowUtil.groupWindowsByApp(windows)
+        var windows = await prepareWindows(WindowUtil.getAllWindowsOfAllApps())
+        if windows.isEmpty {
+            await WindowUtil.updateAllWindowsInCurrentSpace()
+            windows = await prepareWindows(WindowUtil.getAllWindowsOfAllApps())
         }
 
         guard !windows.isEmpty else { return }
@@ -259,6 +274,11 @@ class KeybindHelper {
     private var runLoopSource: CFRunLoopSource?
     private var monitorTimer: Timer?
     private var unmanagedEventTapUserInfo: Unmanaged<KeybindHelperUserInfo>?
+    private var fallbackHotKeyActions: [UInt32: FallbackHotKeyAction] = [:]
+    private var fallbackHotKeyRefs: [EventHotKeyRef] = []
+    private var fallbackHotKeyHandler: EventHandlerRef?
+    private var fallbackModifierReleaseTimer: Timer?
+    private var nextFallbackHotKeyID: UInt32 = 1
 
     init(previewCoordinator: SharedPreviewWindowCoordinator) {
         self.previewCoordinator = previewCoordinator
@@ -278,7 +298,9 @@ class KeybindHelper {
         monitorTimer = nil
         heldKeyRepeatTask?.cancel()
         heldKeyRepeatTask = nil
+        stopFallbackModifierReleasePolling()
         removeEventTap()
+        removeFallbackHotKeys()
     }
 
     /// Cancels any running held-key repeat task to prevent main thread blocking
@@ -292,6 +314,7 @@ class KeybindHelper {
         isShiftKeyPressedGeneral = false
         preventSwitcherHideOnRelease = false
         currentInvocationMode = .allWindows
+        hasProcessedModifierRelease = false
         cancelHeldKeyRepeatTask()
     }
 
@@ -302,6 +325,9 @@ class KeybindHelper {
     }
 
     private func checkEventTapStatus() {
+        if eventTap == nil, !fallbackHotKeyRefs.isEmpty {
+            return
+        }
         guard let eventTap, CGEvent.tapIsEnabled(tap: eventTap) else {
             reset()
             return
@@ -314,6 +340,7 @@ class KeybindHelper {
     }
 
     private func setupEventTap() {
+        removeFallbackHotKeys()
         let eventMask = (1 << CGEventType.keyDown.rawValue) |
             (1 << CGEventType.keyUp.rawValue) |
             (1 << CGEventType.flagsChanged.rawValue) |
@@ -332,6 +359,7 @@ class KeybindHelper {
         ) else {
             unmanagedEventTapUserInfo?.release()
             unmanagedEventTapUserInfo = nil
+            setupFallbackHotKeys()
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
                 print("Retrying KeybindHelper event tap setup...")
                 self?.setupEventTap()
@@ -346,6 +374,7 @@ class KeybindHelper {
             CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
             CGEvent.tapEnable(tap: newEventTap, enable: true)
         }
+        removeFallbackHotKeys()
     }
 
     private func removeEventTap() {
@@ -357,6 +386,222 @@ class KeybindHelper {
         }
         eventTap = nil
         runLoopSource = nil
+    }
+
+    private static let fallbackHotKeyCallback: EventHandlerUPP = { _, eventRef, userData in
+        guard let userData else { return OSStatus(eventNotHandledErr) }
+        return Unmanaged<KeybindHelper>.fromOpaque(userData).takeUnretainedValue().handleFallbackHotKeyEvent(eventRef)
+    }
+
+    private func setupFallbackHotKeys() {
+        removeFallbackHotKeys()
+        guard Defaults[.enableWindowSwitcher] else { return }
+
+        var eventSpec = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: UInt32(kEventHotKeyPressed)
+        )
+        let installStatus = InstallEventHandler(
+            GetApplicationEventTarget(),
+            KeybindHelper.fallbackHotKeyCallback,
+            1,
+            &eventSpec,
+            Unmanaged.passUnretained(self).toOpaque(),
+            &fallbackHotKeyHandler
+        )
+        guard installStatus == noErr else { return }
+
+        let keybind: UserKeyBind = Defaults[.UserKeybind]
+        let baseModifiers = carbonModifierFlags(from: keybind, includeShift: false)
+        registerFallbackHotKey(
+            keyCode: keybind.keyCode,
+            modifiers: baseModifiers,
+            mode: .allWindows,
+            isShiftPressed: false
+        )
+        if (baseModifiers & UInt32(shiftKey)) == 0 {
+            registerFallbackHotKey(
+                keyCode: keybind.keyCode,
+                modifiers: baseModifiers | UInt32(shiftKey),
+                mode: .allWindows,
+                isShiftPressed: true
+            )
+        }
+
+        let alternateKey = Defaults[.alternateKeybindKey]
+        if alternateKey != 0 {
+            let alternateMode = Defaults[.alternateKeybindMode]
+            registerFallbackHotKey(
+                keyCode: alternateKey,
+                modifiers: baseModifiers,
+                mode: alternateMode,
+                isShiftPressed: false
+            )
+            if (baseModifiers & UInt32(shiftKey)) == 0 {
+                registerFallbackHotKey(
+                    keyCode: alternateKey,
+                    modifiers: baseModifiers | UInt32(shiftKey),
+                    mode: alternateMode,
+                    isShiftPressed: true
+                )
+            }
+        }
+    }
+
+    private func removeFallbackHotKeys() {
+        stopFallbackModifierReleasePolling()
+
+        for hotKeyRef in fallbackHotKeyRefs {
+            UnregisterEventHotKey(hotKeyRef)
+        }
+        fallbackHotKeyRefs.removeAll()
+        fallbackHotKeyActions.removeAll()
+        nextFallbackHotKeyID = 1
+
+        if let handler = fallbackHotKeyHandler {
+            RemoveEventHandler(handler)
+            fallbackHotKeyHandler = nil
+        }
+    }
+
+    private func registerFallbackHotKey(
+        keyCode: UInt16,
+        modifiers: UInt32,
+        mode: SwitcherInvocationMode,
+        isShiftPressed: Bool
+    ) {
+        var hotKeyRef: EventHotKeyRef?
+        let hotKeyID = EventHotKeyID(signature: OSType(0x4444_4B44), id: nextFallbackHotKeyID) // 'DDKD'
+        let status = RegisterEventHotKey(
+            UInt32(keyCode),
+            modifiers,
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &hotKeyRef
+        )
+        guard status == noErr, let hotKeyRef else { return }
+
+        fallbackHotKeyRefs.append(hotKeyRef)
+        fallbackHotKeyActions[nextFallbackHotKeyID] = FallbackHotKeyAction(mode: mode, isShiftPressed: isShiftPressed)
+        nextFallbackHotKeyID += 1
+    }
+
+    private func carbonModifierFlags(from keybind: UserKeyBind, includeShift: Bool) -> UInt32 {
+        var modifiers: UInt32 = 0
+        let saved = keybind.modifierFlags
+
+        if (saved & Int(CGEventFlags.maskCommand.rawValue)) != 0 {
+            modifiers |= UInt32(cmdKey)
+        }
+        if (saved & Int(CGEventFlags.maskAlternate.rawValue)) != 0 {
+            modifiers |= UInt32(optionKey)
+        }
+        if (saved & Int(CGEventFlags.maskControl.rawValue)) != 0 {
+            modifiers |= UInt32(controlKey)
+        }
+        if includeShift {
+            modifiers |= UInt32(shiftKey)
+        }
+        return modifiers
+    }
+
+    private func handleFallbackHotKeyEvent(_ eventRef: EventRef?) -> OSStatus {
+        guard let eventRef else { return OSStatus(eventNotHandledErr) }
+
+        var hotKeyID = EventHotKeyID()
+        let status = GetEventParameter(
+            eventRef,
+            EventParamName(kEventParamDirectObject),
+            EventParamType(typeEventHotKeyID),
+            nil,
+            MemoryLayout<EventHotKeyID>.size,
+            nil,
+            &hotKeyID
+        )
+        guard status == noErr, let action = fallbackHotKeyActions[hotKeyID.id] else {
+            return OSStatus(eventNotHandledErr)
+        }
+
+        Task { @MainActor [weak self] in
+            await self?.handleFallbackKeybindActivation(mode: action.mode, isShiftPressed: action.isShiftPressed)
+        }
+        return noErr
+    }
+
+    @MainActor
+    private func handleFallbackKeybindActivation(mode: SwitcherInvocationMode, isShiftPressed: Bool) async {
+        guard Defaults[.enableWindowSwitcher] else { return }
+        guard !WindowUtil.shouldIgnoreKeybindForFrontmostApp() else { return }
+        guard !DockObserver.isCmdTabSwitcherActive else { return }
+
+        hasProcessedModifierRelease = false
+        currentInvocationMode = mode
+        isSwitcherModifierKeyPressed = true
+        isShiftKeyPressedGeneral = isShiftPressed
+
+        await windowSwitchingCoordinator.handleWindowSwitching(
+            previewCoordinator: previewCoordinator,
+            isModifierPressed: true,
+            isShiftPressed: isShiftPressed,
+            mode: mode
+        )
+        startFallbackModifierReleasePolling()
+    }
+
+    private func startFallbackModifierReleasePolling() {
+        stopFallbackModifierReleasePolling()
+        fallbackModifierReleaseTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            Task { @MainActor [weak self] in
+                await self?.checkFallbackModifierRelease()
+            }
+        }
+    }
+
+    private func stopFallbackModifierReleasePolling() {
+        fallbackModifierReleaseTimer?.invalidate()
+        fallbackModifierReleaseTimer = nil
+    }
+
+    @MainActor
+    private func checkFallbackModifierRelease() async {
+        guard windowSwitchingCoordinator.isActive(previewCoordinator: previewCoordinator) else {
+            stopFallbackModifierReleasePolling()
+            return
+        }
+
+        let keybind: UserKeyBind = Defaults[.UserKeybind]
+        if areRequiredModifiersPressed(for: keybind) {
+            return
+        }
+
+        stopFallbackModifierReleasePolling()
+        isSwitcherModifierKeyPressed = false
+        isShiftKeyPressedGeneral = false
+
+        if !Defaults[.preventSwitcherHide], !preventSwitcherHideOnRelease, !previewCoordinator.isSearchWindowFocused, !hasProcessedModifierRelease {
+            hasProcessedModifierRelease = true
+            preventSwitcherHideOnRelease = false
+            finishWindowSwitcherSelectionAfterModifierRelease()
+        }
+    }
+
+    private func areRequiredModifiersPressed(for keybind: UserKeyBind) -> Bool {
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        let wantsAlt = (keybind.modifierFlags & Int(CGEventFlags.maskAlternate.rawValue)) != 0
+        let wantsCtrl = (keybind.modifierFlags & Int(CGEventFlags.maskControl.rawValue)) != 0
+        let wantsCmd = (keybind.modifierFlags & Int(CGEventFlags.maskCommand.rawValue)) != 0
+        let requiresAnyModifier = wantsAlt || wantsCtrl || wantsCmd
+
+        guard requiresAnyModifier else { return false }
+        if wantsAlt, !flags.contains(.maskAlternate) { return false }
+        if wantsCtrl, !flags.contains(.maskControl) { return false }
+        if wantsCmd, !flags.contains(.maskCommand) { return false }
+        return true
     }
 
     private func handleEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -418,6 +663,13 @@ class KeybindHelper {
                     let hasSelection = previewCoordinator.windowSwitcherCoordinator.currIndex >= 0
                     let flags = event.flags
                     switch keyCode {
+                    case Int64(kVK_Tab):
+                        #if APP_STORE
+                            // In App Store builds we drive Cmd+Tab overlay ourselves.
+                            return nil
+                        #else
+                            return Unmanaged.passUnretained(event)
+                        #endif
                     case Int64(kVK_Escape):
                         Task { @MainActor in
                             self.previewCoordinator.hideWindow()
@@ -630,18 +882,20 @@ class KeybindHelper {
                 hasProcessedModifierRelease = true
                 preventSwitcherHideOnRelease = false
 
-                windowSwitchingCoordinator.cancelPendingRender()
-
-                Task { @MainActor in
-                    if self.previewCoordinator.isVisible, self.previewCoordinator.windowSwitcherCoordinator.windowSwitcherActive {
-                        self.previewCoordinator.selectAndBringToFrontCurrentWindow()
-                        self.windowSwitchingCoordinator.cancelSwitching(previewCoordinator: self.previewCoordinator)
-                    } else if let selectedWindow = self.windowSwitchingCoordinator.selectCurrentWindow(previewCoordinator: self.previewCoordinator) {
-                        selectedWindow.bringToFront()
-                        self.previewCoordinator.hideWindow()
-                    }
-                }
+                finishWindowSwitcherSelectionAfterModifierRelease()
             }
+        }
+    }
+
+    @MainActor
+    private func finishWindowSwitcherSelectionAfterModifierRelease() {
+        windowSwitchingCoordinator.cancelPendingRender()
+        if previewCoordinator.isVisible, previewCoordinator.windowSwitcherCoordinator.windowSwitcherActive {
+            previewCoordinator.selectAndBringToFrontCurrentWindow()
+            windowSwitchingCoordinator.cancelSwitching(previewCoordinator: previewCoordinator)
+        } else if let selectedWindow = windowSwitchingCoordinator.selectCurrentWindow(previewCoordinator: previewCoordinator) {
+            selectedWindow.bringToFront()
+            previewCoordinator.hideWindow()
         }
     }
 

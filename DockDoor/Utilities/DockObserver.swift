@@ -830,11 +830,277 @@ import Defaults
         weak static var activeInstance: DockObserver?
         static var isCmdTabSwitcherActive = false
 
-        init(previewCoordinator _: SharedPreviewWindowCoordinator) {}
+        private let previewCoordinator: SharedPreviewWindowCoordinator
+        private var workspaceObservers: [NSObjectProtocol] = []
+        private var globalMouseMonitor: Any?
+        private var localMouseMonitor: Any?
+        private var cmdTabApps: [NSRunningApplication] = []
+        private var cmdTabAppIndex: Int = -1
+        private var cmdTabLastAdvanceTime: Date = .distantPast
+        private var lastDockEdgeClickTime: Date = .distantPast
+        private var lastDockEdgeHoverTime: Date = .distantPast
+        private let dockClickActivationWindow: TimeInterval = 0.6
+        private let dockHoverThrottleInterval: TimeInterval = 0.12
 
-        func teardownCmdTabObserver() {}
-        func startCmdTabPolling() {}
-        func stopCmdTabPolling() {}
+        init(previewCoordinator: SharedPreviewWindowCoordinator) {
+            self.previewCoordinator = previewCoordinator
+            DockObserver.activeInstance = self
+            setupFallbackObservers()
+        }
+
+        deinit {
+            if DockObserver.activeInstance === self {
+                DockObserver.activeInstance = nil
+            }
+            stopCmdTabPolling()
+            let workspaceNC = NSWorkspace.shared.notificationCenter
+            for observer in workspaceObservers {
+                workspaceNC.removeObserver(observer)
+            }
+            workspaceObservers.removeAll()
+            if let globalMouseMonitor {
+                NSEvent.removeMonitor(globalMouseMonitor)
+                self.globalMouseMonitor = nil
+            }
+            if let localMouseMonitor {
+                NSEvent.removeMonitor(localMouseMonitor)
+                self.localMouseMonitor = nil
+            }
+        }
+
+        private func setupFallbackObservers() {
+            let workspaceNC = NSWorkspace.shared.notificationCenter
+            let activateObserver = workspaceNC.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] note in
+                guard let self else { return }
+                guard Defaults[.enableDockPreviews], !Self.isCmdTabSwitcherActive else { return }
+                guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+                guard app.activationPolicy == .regular else { return }
+                guard !WindowUtil.isAppFiltered(app) else { return }
+                let likelyDockInteraction = isLikelyDockInteraction(mouse: Self.getMousePosition()) ||
+                    Date().timeIntervalSince(lastDockEdgeClickTime) <= dockClickActivationWindow
+                guard likelyDockInteraction else { return }
+
+                Task { @MainActor [weak self] in
+                    await self?.showPreview(for: app, dockPositionOverride: DockUtils.getDockPosition(), selectFirstWindow: false)
+                }
+            }
+            workspaceObservers = [activateObserver]
+
+            let hoverEventMask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+            globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .mouseMoved, .leftMouseDragged]) { [weak self] event in
+                guard let self else { return }
+                if event.type == .leftMouseDown {
+                    guard Defaults[.enableDockPreviews], !Self.isCmdTabSwitcherActive else { return }
+                    let mouse = Self.getMousePosition()
+                    guard isLikelyDockInteraction(mouse: mouse) else { return }
+                    lastDockEdgeClickTime = Date()
+                    schedulePreviewForLikelyDockClick()
+                } else {
+                    handleDockEdgeHoverEvent()
+                }
+            }
+            localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: hoverEventMask) { [weak self] event in
+                self?.handleDockEdgeHoverEvent()
+                return event
+            }
+        }
+
+        private func schedulePreviewForLikelyDockClick() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                guard let self else { return }
+                guard Defaults[.enableDockPreviews], !Self.isCmdTabSwitcherActive else { return }
+                guard Date().timeIntervalSince(lastDockEdgeClickTime) <= dockClickActivationWindow else { return }
+                guard let app = NSWorkspace.shared.frontmostApplication else { return }
+                guard app.activationPolicy == .regular else { return }
+                guard !WindowUtil.isAppFiltered(app) else { return }
+
+                Task { @MainActor [weak self] in
+                    await self?.showPreview(for: app, dockPositionOverride: DockUtils.getDockPosition(), selectFirstWindow: false)
+                }
+            }
+        }
+
+        private func handleDockEdgeHoverEvent() {
+            guard Defaults[.enableDockPreviews], !Self.isCmdTabSwitcherActive else { return }
+            let mouse = Self.getMousePosition()
+            guard isLikelyDockInteraction(mouse: mouse) else { return }
+
+            let now = Date()
+            guard now.timeIntervalSince(lastDockEdgeHoverTime) >= dockHoverThrottleInterval else { return }
+            lastDockEdgeHoverTime = now
+
+            guard let app = NSWorkspace.shared.frontmostApplication else { return }
+            guard app.activationPolicy == .regular else { return }
+            guard !WindowUtil.isAppFiltered(app) else { return }
+
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if previewCoordinator.isVisible,
+                   previewCoordinator.currentlyDisplayedPID == app.processIdentifier
+                {
+                    return
+                }
+                await showPreview(for: app, dockPositionOverride: DockUtils.getDockPosition(), selectFirstWindow: false)
+            }
+        }
+
+        func teardownCmdTabObserver() {
+            stopCmdTabPolling()
+        }
+
+        func startCmdTabPolling() {
+            guard Defaults[.enableCmdTabEnhancements] else { return }
+
+            let now = Date()
+            if now.timeIntervalSince(cmdTabLastAdvanceTime) < 0.03 {
+                return
+            }
+            cmdTabLastAdvanceTime = now
+
+            let backward = NSEvent.modifierFlags.contains(.shift)
+            if !Self.isCmdTabSwitcherActive {
+                prepareCmdTabCandidates()
+                guard !cmdTabApps.isEmpty else { return }
+
+                if let frontmostPid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                   let frontIndex = cmdTabApps.firstIndex(where: { $0.processIdentifier == frontmostPid })
+                {
+                    cmdTabAppIndex = frontIndex
+                } else {
+                    cmdTabAppIndex = 0
+                }
+                advanceCmdTabIndex(backward: backward)
+                Self.isCmdTabSwitcherActive = true
+            } else {
+                guard !cmdTabApps.isEmpty else {
+                    stopCmdTabPolling()
+                    return
+                }
+                advanceCmdTabIndex(backward: backward)
+            }
+
+            guard cmdTabApps.indices.contains(cmdTabAppIndex) else { return }
+            let app = cmdTabApps[cmdTabAppIndex]
+            Task { @MainActor [weak self] in
+                await self?.showPreview(for: app, dockPositionOverride: .cmdTab, selectFirstWindow: true)
+            }
+        }
+
+        func stopCmdTabPolling() {
+            Self.isCmdTabSwitcherActive = false
+            cmdTabApps.removeAll()
+            cmdTabAppIndex = -1
+        }
+
+        private func prepareCmdTabCandidates() {
+            let myBundleId = Bundle.main.bundleIdentifier
+            cmdTabApps = NSWorkspace.shared.runningApplications
+                .filter { app in
+                    app.activationPolicy == .regular &&
+                        app.processIdentifier != 0 &&
+                        app.bundleIdentifier != nil &&
+                        app.bundleIdentifier != myBundleId &&
+                        !WindowUtil.isAppFiltered(app)
+                }
+                .sorted {
+                    ($0.localizedName ?? "").localizedCaseInsensitiveCompare($1.localizedName ?? "") == .orderedAscending
+                }
+        }
+
+        private func advanceCmdTabIndex(backward: Bool) {
+            guard !cmdTabApps.isEmpty else { return }
+            if backward {
+                cmdTabAppIndex = (cmdTabAppIndex - 1 + cmdTabApps.count) % cmdTabApps.count
+            } else {
+                cmdTabAppIndex = (cmdTabAppIndex + 1) % cmdTabApps.count
+            }
+        }
+
+        @MainActor
+        private func showPreview(for app: NSRunningApplication, dockPositionOverride: DockPosition, selectFirstWindow: Bool) async {
+            let context: WindowFetchContext = dockPositionOverride == .cmdTab ? .cmdTab : .dockPreview
+            var windows = WindowUtil.readCachedWindows(for: app.processIdentifier, sortedBy: context)
+
+            if windows.isEmpty {
+                windows = await (try? WindowUtil.getActiveWindows(
+                    of: app,
+                    context: context,
+                    ignoreSingleWindowFilter: true
+                )) ?? []
+            }
+
+            // If direct fetch still returns nothing, force a global refresh and retry once.
+            if windows.isEmpty {
+                await WindowUtil.updateAllWindowsInCurrentSpace()
+                windows = WindowUtil.readCachedWindows(for: app.processIdentifier, sortedBy: context)
+            }
+
+            if Defaults[.ignoreAppsWithSingleWindow], windows.count <= 1 {
+                windows = []
+            }
+
+            let mouse = Self.getMousePosition()
+            let mouseScreen = NSScreen.screenContainingMouse(mouse)
+            let convertedMouse = Self.nsPointFromCGPoint(mouse, forScreen: mouseScreen)
+
+            previewCoordinator.showWindow(
+                appName: app.localizedName ?? "Unknown",
+                windows: windows,
+                mouseLocation: convertedMouse,
+                mouseScreen: mouseScreen,
+                dockItemElement: nil,
+                overrideDelay: true,
+                centeredHoverWindowState: .none,
+                onWindowTap: { [weak self] in
+                    self?.previewCoordinator.hideWindow()
+                },
+                bundleIdentifier: app.bundleIdentifier,
+                bypassDockMouseValidation: true,
+                dockPositionOverride: dockPositionOverride,
+                initialIndex: (selectFirstWindow && !windows.isEmpty) ? 0 : -1
+            )
+        }
+
+        private func isLikelyDockInteraction(mouse: CGPoint) -> Bool {
+            let screen = NSScreen.screenContainingMouse(mouse)
+            let frame = screen.frame
+            let visible = screen.visibleFrame
+            let margin: CGFloat = 10
+            let minEdgeDepth: CGFloat = 12
+
+            switch DockUtils.getDockPosition() {
+            case .bottom:
+                let dockHeight = max(0, visible.minY - frame.minY)
+                let effectiveHeight = max(dockHeight, minEdgeDepth)
+                return mouse.y <= frame.minY + effectiveHeight + margin
+            case .top:
+                let dockHeight = max(0, frame.maxY - visible.maxY)
+                let effectiveHeight = max(dockHeight, minEdgeDepth)
+                return mouse.y >= frame.maxY - effectiveHeight - margin
+            case .left:
+                let dockWidth = max(0, visible.minX - frame.minX)
+                let effectiveWidth = max(dockWidth, minEdgeDepth)
+                return mouse.x <= frame.minX + effectiveWidth + margin
+            case .right:
+                let dockWidth = max(0, frame.maxX - visible.maxX)
+                let effectiveWidth = max(dockWidth, minEdgeDepth)
+                return mouse.x >= frame.maxX - effectiveWidth - margin
+            case .unknown:
+                let threshold = minEdgeDepth + margin
+                let nearBottom = mouse.y <= frame.minY + threshold
+                let nearTop = mouse.y >= frame.maxY - threshold
+                let nearLeft = mouse.x <= frame.minX + threshold
+                let nearRight = mouse.x >= frame.maxX - threshold
+                return nearBottom || nearTop || nearLeft || nearRight
+            case .cmdTab, .cli:
+                return false
+            }
+        }
+
         func getHoveredApplicationDockItem() -> AXUIElement? { nil }
 
         func getDockItemAppStatusUnderMouse() -> ApplicationReturnType {
